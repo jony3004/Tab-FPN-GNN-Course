@@ -1,4 +1,4 @@
-tabpfn>=8.0
+tabpfn==8.0.7
 torch>=2.1
 scikit-learn>=1.4
 networkx>=3.2
