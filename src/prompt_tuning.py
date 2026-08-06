@@ -69,26 +69,25 @@ def tune_prompts(
     step 0 corresponds exactly to the kmeans_centroid baseline.
     """
     rng = np.random.default_rng(seed)
+    dev = torch.device(device)
 
     # Warm start from the kmeans_centroid baseline; labels stay fixed.
     X0, y0 = select_kmeans_centroid(X_tr, y_tr, r, seed=seed)
     # standardize prompt space with train statistics (helps optimization)
     mu, sd = X_tr.mean(0), X_tr.std(0) + 1e-8
     X_p = torch.nn.Parameter(
-        torch.tensor((X0 - mu) / sd, dtype=torch.float32)
+        torch.tensor((X0 - mu) / sd, dtype=torch.float32, device=dev)
     )
-    y_p = torch.tensor(y0, dtype=torch.long)
-    mu_t = torch.tensor(mu, dtype=torch.float32)
-    sd_t = torch.tensor(sd, dtype=torch.float32)
+    y_p = torch.tensor(y0, dtype=torch.long, device=dev)
 
     # Teacher: full-context predictions on all training rows.
     t_probs = torch.tensor(
         teacher_probs(X_tr, y_tr, X_tr, max(n_estimators, 4), device, seed),
-        dtype=torch.float32,
+        dtype=torch.float32, device=dev,
     ).clamp_min(1e-8)
 
-    X_query = torch.tensor((X_tr - mu) / sd, dtype=torch.float32)
-    y_query = torch.tensor(y_tr, dtype=torch.long)
+    X_query = torch.tensor((X_tr - mu) / sd, dtype=torch.float32, device=dev)
+    y_query = torch.tensor(y_tr, dtype=torch.long, device=dev)
 
     student = make_student(n_estimators, device, seed)
     opt = torch.optim.Adam([X_p], lr=lr)
@@ -97,7 +96,7 @@ def tune_prompts(
     for step in range(steps):
         idx = rng.choice(len(X_query), size=min(query_batch, len(X_query)),
                          replace=False)
-        idx_t = torch.tensor(idx, dtype=torch.long)
+        idx_t = torch.tensor(idx, dtype=torch.long, device=dev)
 
         student.fit_with_differentiable_input(X_p, y_p)
         probs = student.forward(X_query[idx_t], use_inference_mode=True)
@@ -111,13 +110,13 @@ def tune_prompts(
         opt.zero_grad()
         loss.backward()
         opt.step()
-        losses.append(float(loss))
+        losses.append(loss.item())
         if verbose and (step % 10 == 0 or step == steps - 1):
             print(f"  step {step:4d} loss={loss:.4f} (kl={kl:.4f}, ce={ce:.4f})",
                   flush=True)
 
     # De-standardize back to data space: these are the r learned pseudo-rows.
-    X_out = (X_p.detach() * sd_t + mu_t).numpy().astype(np.float64)
+    X_out = (X_p.detach().cpu().numpy() * sd + mu).astype(np.float64)
     return X_out, y0, losses
 
 

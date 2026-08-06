@@ -30,6 +30,7 @@ def main():
     p.add_argument("--r", type=int, default=16)
     p.add_argument("--steps", type=int, default=30)
     p.add_argument("--seed", type=int, default=0)
+    p.add_argument("--device", default="cpu")
     args = p.parse_args()
 
     X, y = load_dataset(args.dataset)
@@ -38,15 +39,17 @@ def main():
     print("Baselines:")
     for sel in ["full", "kmeans_centroid", "random"]:
         res = evaluate_once(X_tr, y_tr, X_te, y_te, sel,
-                            None if sel == "full" else args.r, args.seed)
+                            None if sel == "full" else args.r, args.seed,
+                            device=args.device)
         print(f"  {sel:16s} r={res['r_actual']:4d} auc={res['roc_auc_ovo']:.4f}")
 
     print(f"\nTuning {args.r} prompts for {args.steps} steps...")
     X_p, y_p, losses = tune_prompts(X_tr, y_tr, args.r, seed=args.seed,
-                                    steps=args.steps)
+                                    steps=args.steps, device=args.device)
 
     clf = TabPFNClassifier.create_default_for_version(
-        ModelVersion.V2, n_estimators=4, device="cpu", random_state=args.seed)
+        ModelVersion.V2, n_estimators=4, device=args.device,
+        random_state=args.seed)
     clf.fit(X_p, y_p)
     proba = clf.predict_proba(X_te)
     if len(np.unique(y_tr)) == 2:
