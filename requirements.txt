@@ -1,0 +1,7 @@
+tabpfn>=8.0
+torch>=2.1
+scikit-learn>=1.4
+networkx>=3.2
+pandas>=2.0
+matplotlib>=3.7
+tqdm

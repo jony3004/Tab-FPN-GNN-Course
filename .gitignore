@@ -1,0 +1,4 @@
+__pycache__/
+*.pyc
+results/*.log
+.scikit_learn_data/
