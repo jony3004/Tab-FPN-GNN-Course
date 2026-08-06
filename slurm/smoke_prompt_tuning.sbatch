@@ -11,8 +11,8 @@
 module load anaconda
 source activate tabctx
 
-export TABPFN_MODEL_CACHE_DIR=/scratch/shkabatu/tabpfn_models
-export SCIKIT_LEARN_DATA=/scratch/shkabatu/sklearn_data
+export TABPFN_MODEL_CACHE_DIR="$HOME/.cache/tabpfn"
+export SCIKIT_LEARN_DATA="$HOME/scikit_learn_data"
 
 cd "$SLURM_SUBMIT_DIR"
 

@@ -12,11 +12,11 @@ module load anaconda
 source activate tabctx
 
 # caches for the TabPFN checkpoint and OpenML datasets.
-# keep these on /scratch, NOT your home dir (quota).
+# these are small (~100MB model + a few MB of datasets), so home dir is fine.
 # NOTE: run `python scripts/prefetch.py` once on the LOGIN node first —
 # compute nodes may have no internet access.
-export TABPFN_MODEL_CACHE_DIR=/scratch/shkabatu/tabpfn_models
-export SCIKIT_LEARN_DATA=/scratch/shkabatu/sklearn_data
+export TABPFN_MODEL_CACHE_DIR="$HOME/.cache/tabpfn"
+export SCIKIT_LEARN_DATA="$HOME/scikit_learn_data"
 
 cd "$SLURM_SUBMIT_DIR"
 
