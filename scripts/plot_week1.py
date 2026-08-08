@@ -18,13 +18,14 @@ import pandas as pd
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--csv", default="results/week1_baselines.csv")
+    p.add_argument("--csv", nargs="+", default=["results/week1_baselines.csv"],
+                   help="one or more result CSVs (concatenated before plotting)")
     p.add_argument("--out", default="results/week1_auc_vs_r.png")
     p.add_argument("--metric", default="roc_auc_ovo",
                    choices=["roc_auc_ovo", "accuracy"])
     args = p.parse_args()
 
-    df = pd.read_csv(args.csv)
+    df = pd.concat([pd.read_csv(c) for c in args.csv], ignore_index=True)
     # mean over seeds per (dataset, selector, r), then mean over datasets
     per_ds = (
         df.groupby(["dataset", "selector", "r_requested"])[args.metric]

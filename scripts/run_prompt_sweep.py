@@ -1,0 +1,102 @@
+"""Learned-prompts sweep: tune r pseudo-rows per (dataset, seed, r), evaluate.
+
+Produces CSV rows with selector='learned_prompts', schema-compatible with
+results/week1_baselines.csv so the two files can be concatenated and plotted
+together with scripts/plot_week1.py.
+
+The full-context teacher is computed once per (dataset, seed) and reused
+across all r values. Tuning time is recorded in t_select_s.
+
+Usage:
+    python scripts/run_prompt_sweep.py --device cuda --seeds 0 1 2 3 4
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import sys
+import time
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+import numpy as np  # noqa: E402
+import pandas as pd  # noqa: E402
+from sklearn.metrics import accuracy_score, roc_auc_score  # noqa: E402
+from tabpfn import TabPFNClassifier  # noqa: E402
+from tabpfn.model_loading import ModelVersion  # noqa: E402
+
+from src.data import CC18_NUMERICAL_18, fixed_split, load_dataset  # noqa: E402
+from src.prompt_tuning import teacher_probs, tune_prompts  # noqa: E402
+
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument("--datasets", nargs="+", default=list(CC18_NUMERICAL_18),
+                   choices=list(CC18_NUMERICAL_18))
+    p.add_argument("--seeds", nargs="+", type=int, default=[0, 1, 2, 3, 4])
+    p.add_argument("--r", nargs="+", type=int, default=[8, 16, 32, 64, 128, 256])
+    p.add_argument("--steps", type=int, default=100)
+    p.add_argument("--lr", type=float, default=0.05)
+    p.add_argument("--n-estimators", type=int, default=4)
+    p.add_argument("--device", default="cpu")
+    p.add_argument("--out", default="results/learned_prompts.csv")
+    args = p.parse_args()
+
+    os.makedirs(os.path.dirname(args.out), exist_ok=True)
+    rows = []
+    for name in args.datasets:
+        X, y = load_dataset(name)
+        for seed in args.seeds:
+            X_tr, X_te, y_tr, y_te = fixed_split(X, y, seed)
+            teacher_p = teacher_probs(X_tr, y_tr, X_tr, args.n_estimators,
+                                      args.device, seed)
+            for r in args.r:
+                if r >= len(y_tr):
+                    continue
+                t0 = time.perf_counter()
+                X_p, y_p, _ = tune_prompts(
+                    X_tr, y_tr, r, seed=seed, steps=args.steps, lr=args.lr,
+                    device=args.device, verbose=False, teacher_p=teacher_p,
+                )
+                t_select = time.perf_counter() - t0
+
+                clf = TabPFNClassifier.create_default_for_version(
+                    ModelVersion.V2, n_estimators=args.n_estimators,
+                    device=args.device, random_state=seed,
+                )
+                t0 = time.perf_counter()
+                clf.fit(X_p, y_p)
+                proba = clf.predict_proba(X_te)
+                t_infer = time.perf_counter() - t0
+
+                if len(np.unique(y_tr)) == 2:
+                    auc = roc_auc_score(y_te, proba[:, 1])
+                else:
+                    auc = roc_auc_score(y_te, proba, multi_class="ovo",
+                                        labels=clf.classes_)
+                acc = accuracy_score(y_te, proba.argmax(axis=1))
+
+                rows.append({
+                    "selector": "learned_prompts",
+                    "r_requested": r,
+                    "r_actual": len(y_p),
+                    "n_train": len(y_tr),
+                    "n_test": len(y_te),
+                    "seed": seed,
+                    "roc_auc_ovo": auc,
+                    "accuracy": acc,
+                    "t_select_s": t_select,
+                    "t_fit_predict_s": t_infer,
+                    "dataset": name,
+                })
+                print(f"[{name} seed={seed}] learned_prompts  r={len(y_p):4d} "
+                      f"auc={auc:.4f} acc={acc:.4f} tune={t_select:.1f}s",
+                      flush=True)
+                pd.DataFrame(rows).to_csv(args.out, index=False)
+
+    print(f"\nWrote {len(rows)} rows to {args.out}")
+
+
+if __name__ == "__main__":
+    main()

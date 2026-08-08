@@ -61,12 +61,15 @@ def tune_prompts(
     device: str = "cpu",
     query_batch: int = 256,
     verbose: bool = True,
+    teacher_p: np.ndarray | None = None,
 ) -> tuple[np.ndarray, np.ndarray, list[float]]:
     """Optimize r prompt rows by distillation. Returns (X_p, y_p, losses).
 
     Loss = KL(teacher || student) on query points + ce_weight * CE(true labels).
     Prompts are initialized from per-class k-means centroids (warm start), so
     step 0 corresponds exactly to the kmeans_centroid baseline.
+    Pass `teacher_p` (full-context probabilities on X_tr) to reuse a teacher
+    across multiple r values for the same dataset/seed.
     """
     rng = np.random.default_rng(seed)
     dev = torch.device(device)
@@ -81,9 +84,11 @@ def tune_prompts(
     y_p = torch.tensor(y0, dtype=torch.long, device=dev)
 
     # Teacher: full-context predictions on all training rows.
+    if teacher_p is None:
+        teacher_p = teacher_probs(X_tr, y_tr, X_tr, max(n_estimators, 4),
+                                  device, seed)
     t_probs = torch.tensor(
-        teacher_probs(X_tr, y_tr, X_tr, max(n_estimators, 4), device, seed),
-        dtype=torch.float32, device=dev,
+        teacher_p, dtype=torch.float32, device=dev,
     ).clamp_min(1e-8)
 
     X_query = torch.tensor((X_tr - mu) / sd, dtype=torch.float32, device=dev)
