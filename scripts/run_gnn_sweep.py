@@ -67,23 +67,28 @@ def main():
                 steps = args.steps
                 if r >= 128 and not args.no_step_scaling:
                     steps *= 2
-                t0 = time.perf_counter()
-                X_p, y_p, _ = tune_gnn_prompts(
-                    X_tr, y_tr, r, seed=seed, steps=steps, lr=args.lr,
-                    k=args.k, hidden=args.hidden, n_layers=args.layers,
-                    tau=args.tau, warm_start=not args.no_warm_start,
-                    device=args.device, verbose=False, teacher_p=teacher_p,
-                )
-                t_select = time.perf_counter() - t0
+                try:
+                    t0 = time.perf_counter()
+                    X_p, y_p, _ = tune_gnn_prompts(
+                        X_tr, y_tr, r, seed=seed, steps=steps, lr=args.lr,
+                        k=args.k, hidden=args.hidden, n_layers=args.layers,
+                        tau=args.tau, warm_start=not args.no_warm_start,
+                        device=args.device, verbose=False, teacher_p=teacher_p,
+                    )
+                    t_select = time.perf_counter() - t0
 
-                clf = TabPFNClassifier.create_default_for_version(
-                    ModelVersion.V2, n_estimators=args.n_estimators,
-                    device=args.device, random_state=seed,
-                )
-                t0 = time.perf_counter()
-                clf.fit(X_p, y_p)
-                proba = clf.predict_proba(X_te)
-                t_infer = time.perf_counter() - t0
+                    clf = TabPFNClassifier.create_default_for_version(
+                        ModelVersion.V2, n_estimators=args.n_estimators,
+                        device=args.device, random_state=seed,
+                    )
+                    t0 = time.perf_counter()
+                    clf.fit(X_p, y_p)
+                    proba = clf.predict_proba(X_te)
+                    t_infer = time.perf_counter() - t0
+                except Exception as e:
+                    print(f"[{name} seed={seed}] r={r} FAILED: "
+                          f"{type(e).__name__}: {e}", flush=True)
+                    continue
 
                 if len(np.unique(y_tr)) == 2:
                     auc = roc_auc_score(y_te, proba[:, 1])

@@ -158,29 +158,58 @@ def tune_gnn_prompts(
     opt = torch.optim.Adam(model.parameters(), lr=lr)
     losses = []
 
+    # Track the best parameters seen; the sharp temperature scales query
+    # gradients by 1/tau, so an occasional step can blow up (NaN loss) or
+    # collapse all prompts onto one row, which TabPFN rejects ("all features
+    # constant"). We recover by reverting to the best state instead of dying.
+    best_state = {k: v.detach().clone() for k, v in model.state_dict().items()}
+    best_loss = float("inf")
+
     for step in range(steps):
         idx = rng.choice(len(X_std), size=min(query_batch, len(X_std)),
                          replace=False)
         idx_t = torch.tensor(idx, dtype=torch.long, device=dev)
 
-        X_p, y_p = model(X_std, A_hat, y_t)
-        student.fit_with_differentiable_input(X_p, y_p)
-        probs = student.forward(X_std[idx_t], use_inference_mode=True)
-        probs = probs.clamp_min(1e-8)
+        try:
+            X_p, y_p = model(X_std, A_hat, y_t)
+            if not torch.isfinite(X_p).all():
+                raise FloatingPointError("non-finite prompts")
+            student.fit_with_differentiable_input(X_p, y_p)
+            probs = student.forward(X_std[idx_t], use_inference_mode=True)
+            probs = probs.clamp_min(1e-8)
 
-        t = t_probs[idx_t]
-        kl = (t * (t.log() - probs.log())).sum(-1).mean()
-        ce = torch.nn.functional.nll_loss(probs.log(), y_t[idx_t])
-        loss = kl + ce_weight * ce
+            t = t_probs[idx_t]
+            kl = (t * (t.log() - probs.log())).sum(-1).mean()
+            ce = torch.nn.functional.nll_loss(probs.log(), y_t[idx_t])
+            loss = kl + ce_weight * ce
+        except Exception as e:  # degenerate prompts or blown-up params
+            if verbose:
+                print(f"  step {step:4d} diverged ({type(e).__name__}); "
+                      f"reverting to best state", flush=True)
+            model.load_state_dict(best_state)
+            opt = torch.optim.Adam(model.parameters(), lr=lr / 2)
+            continue
+
+        if not torch.isfinite(loss):
+            model.load_state_dict(best_state)
+            opt = torch.optim.Adam(model.parameters(), lr=lr / 2)
+            continue
+
+        if loss.item() < best_loss:
+            best_loss = loss.item()
+            best_state = {k: v.detach().clone()
+                          for k, v in model.state_dict().items()}
 
         opt.zero_grad()
         loss.backward()
+        torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
         opt.step()
         losses.append(loss.item())
         if verbose and (step % 10 == 0 or step == steps - 1):
             print(f"  step {step:4d} loss={loss:.4f} (kl={kl:.4f}, ce={ce:.4f})",
                   flush=True)
 
+    model.load_state_dict(best_state)
     with torch.no_grad():
         X_p, y_p = model(X_std, A_hat, y_t)
     X_out = (X_p.cpu().numpy() * sd + mu).astype(np.float64)

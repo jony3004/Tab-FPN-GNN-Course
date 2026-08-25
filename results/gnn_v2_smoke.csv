@@ -1,2 +1,2 @@
 selector,r_requested,r_actual,n_train,n_test,seed,roc_auc_ovo,accuracy,t_select_s,t_fit_predict_s,dataset
-gnn_v2_smoke,16,16,384,384,0,0.8188358208955223,0.765625,12.652553000000001,2.7712654999999984,diabetes
+gnn_prompts,16,16,384,384,0,0.7960597014925374,0.7578125,23.87268370000001,4.864190900000011,diabetes
