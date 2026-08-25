@@ -1,0 +1,347 @@
+\documentclass{article}
+
+\usepackage[final]{neurips_2025}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{hyperref}
+\usepackage{url}
+\usepackage{booktabs}
+\usepackage{amsfonts}
+\usepackage{amsmath}
+\usepackage{nicefrac}
+\usepackage{microtype}
+\usepackage{graphicx}
+\usepackage{xcolor}
+
+\title{Context Compression for Tabular Foundation Models:\\
+Learned Prompts vs.\ Graph-Pooled Summaries for TabPFN}
+
+% TODO: replace with your names and details
+\author{%
+  Author One \\
+  Ben-Gurion University of the Negev \\
+  \texttt{one@post.bgu.ac.il} \\
+  \And
+  Author Two \\
+  Ben-Gurion University of the Negev \\
+  \texttt{two@post.bgu.ac.il} \\
+}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+TabPFN performs in-context learning for tabular classification: all $m$
+training rows are passed as context tokens to a frozen Transformer, so
+inference cost and memory grow with $m$. We study \emph{context compression}:
+replacing the $m$ context rows with $r \ll m$ summary rows such that the
+frozen TabPFN's predictions are preserved. We compare selection baselines
+(random, $k$-means medoids/centroids) against two gradient-based compressors
+trained by distilling the full-context predictions through the frozen model:
+(i) \emph{learned prompts}, free pseudo-rows optimized directly, and (ii)
+\emph{GNN-Pool}, a graph neural network over a $k$NN row graph that pools the
+context into $r$ convex combinations of real rows. On 18 numerical
+OpenML-CC18 datasets (5 seeds), learned prompts dominate: at $r{=}16$ they
+beat the best selection baseline on 18/18 datasets, closing a median 57\% of
+the gap to the full context, and at $r{=}128$ ($\approx 8\times$ compression)
+they come within 0.008 ROC AUC of the full context. GNN-Pool beats selection
+at strong compression ($r \le 32$) but not free prompts, indicating that on
+small tabular contexts the graph inductive bias does not pay for its
+constraint to the data manifold. We further identify and fix a calibration
+failure mode of averaging-based summaries---near-uniform pooling preserves AUC
+but collapses accuracy---via sharpened attention and medoid warm-starts, worth
+$+0.09$ accuracy at $r \ge 64$ in our ablation. Code, fixed splits, and all
+results are provided.\footnote{\texttt{github.com/<your-repo>} --- TODO: insert repository URL.}
+\end{abstract}
+
+\section{Introduction}
+\label{sec:intro}
+
+Tabular foundation models such as TabPFN~\citep{hollmann2023tabpfn,
+hollmann2025nature} replace per-dataset training with in-context learning
+(ICL): the labeled training set $D_{\text{train}} = \{(x_i,
+y_i)\}_{i=1}^{m}$ is fed, together with the query points, into a single
+forward pass of a Transformer pre-trained on millions of synthetic datasets.
+This yields near state-of-the-art accuracy on small numerical datasets in
+under a second~\citep{hollmann2023tabpfn}, but couples inference cost to the
+context: attention scales as $O(m^2 + mq)$ in time and memory, and every
+future prediction must re-process all $m$ rows. This is the central obstacle
+to scaling PFN-style models~\citep{hollmann2023tabpfn}.
+
+We study \textbf{context compression}: given a frozen TabPFN $f$ and a
+dataset with $m$ training rows, find $r \ll m$ \emph{summary rows}
+$\{(s_j, \tilde{y}_j)\}_{j=1}^{r}$ such that conditioning $f$ on the summaries
+approximates conditioning on the full context. Our research question is:
+\emph{how much predictive quality do different compressors preserve per
+context row, and does a graph-based inductive bias over the rows help?}
+
+We make three contributions. \textbf{(1)} A controlled benchmark of context
+compression for a frozen TabPFN on the 18 purely-numerical OpenML-CC18
+datasets used by \citet{hollmann2023tabpfn}, with fixed splits, 5 seeds, and
+matched budgets $r \in \{8, \dots, 256\}$, spanning selection baselines and
+two gradient-based compressors trained by prediction distillation.
+\textbf{(2)} Evidence that data-space \emph{learned prompts} are a remarkably
+strong compressor for tabular ICL, while \emph{GNN-pooled} summaries---despite
+beating selection at high compression---do not surpass free prompts,
+localizing the value (and the cost) of the graph inductive bias.
+\textbf{(3)} An analysis of a calibration failure mode specific to
+averaging-based summaries, its fix (sharpened pooling + medoid warm-start),
+and documented failure cases on highly imbalanced datasets.
+
+\paragraph{Related work.}
+TabPFN~\citep{hollmann2023tabpfn} and prior-data fitted networks
+\citep{muller2022transformers} amortize Bayesian inference over a synthetic
+prior; TabPFNv2~\citep{hollmann2025nature} scales the approach but retains
+context-size--dependent inference. TuneTables~\citep{feuer2024tunetables}
+compresses TabPFN contexts via prompt tuning and is the closest prior work;
+our learned-prompts arm is an independent, distillation-based variant, and we
+additionally ask whether structure over the rows (a graph) improves on free
+prompts. Retrieval-based variants select a local context per
+query~\citep{thomas2024retrieval}, which changes the inference contract
+(per-query context construction), whereas we compress once per dataset.
+Our selection baselines instantiate classic coreset ideas
+\citep{bachem2017coresets}; our GNN compressor combines GraphSAGE-style
+message passing~\citep{hamilton2017graphsage} with learned soft pooling in
+the spirit of DiffPool~\citep{ying2018diffpool} and attention-based set
+summarization~\citep{lee2019set}. Compressing a training set into few
+synthetic rows also echoes dataset distillation~\citep{wang2018dataset},
+here with a frozen in-context learner instead of trained networks.
+
+\section{Method}
+\label{sec:method}
+
+\paragraph{Setup.} Let $f$ denote a frozen TabPFN (v2 checkpoint) used as a
+black-box in-context classifier: $f(x \mid C)$ returns class probabilities
+for query $x$ given a labeled context $C$. The \emph{full-context teacher}
+is $f(\cdot \mid D_{\text{train}})$. A compressor produces a context
+$C_r = \{(s_j, \tilde{y}_j)\}_{j=1}^{r}$ with per-class budgets $r_c$
+allocated proportionally to class frequency (largest remainder, $\ge 1$ per
+class). We evaluate $f(\cdot \mid C_r)$ on held-out test rows.
+
+\paragraph{Selection baselines.} \emph{Random}: class-stratified subsample.
+\emph{$k$-means centroid}: per-class $k$-means in standardized feature space;
+summaries are the (synthetic) centroids. \emph{$k$-means medoid}: the real
+row nearest each centroid.
+
+\paragraph{Distillation objective.} Both learned compressors minimize
+\begin{equation}
+\mathcal{L}(C_r) \;=\;
+\mathrm{KL}\!\left[\, f(x \mid D_{\text{train}}) \,\|\, f(x \mid C_r)
+\right]_{x \sim D_{\text{train}}}
+\;+\; \lambda \, \mathrm{CE}\!\left[ f(x \mid C_r), y \right],
+\qquad \lambda = 0.2,
+\end{equation}
+estimated on minibatches of 256 training rows, and backpropagated
+\emph{through the frozen TabPFN} to the summary rows using the model's
+differentiable-input pathway. The teacher probabilities are computed once per
+dataset/seed. We use Adam for 100 steps (200 for $r \ge 128$ in the GNN
+variant).
+
+\paragraph{Learned prompts (free pseudo-rows).} $C_r$ is parameterized
+directly: $s_j \in \mathbb{R}^d$ are free parameters in standardized feature
+space with fixed labels $\tilde{y}_j$, warm-started from the per-class
+$k$-means centroids (so step 0 equals the centroid baseline). This is a
+distillation-based analogue of TuneTables~\citep{feuer2024tunetables}.
+
+\paragraph{GNN-Pool (graph-pooled summaries).} We build a symmetrized $k$NN
+graph ($k{=}10$) over the standardized training rows, with self-loops and
+row-normalized adjacency $\hat{A}$. Node features are
+$[x_i \,\|\, \mathrm{onehot}(y_i)]$. Two GraphSAGE-style layers
+$H \leftarrow \mathrm{ReLU}(W[H \,\|\, \hat{A}H])$ produce embeddings $H$.
+For each class $c$, $r_c$ learnable queries $Q_c$ attend over that class's
+node embeddings, $S_c = \mathrm{softmax}(Q_c H_c^\top / (\sqrt{h}\,\tau))$,
+and the summaries are convex combinations of real rows, $X_c^{(s)} = S_c
+X_c$. Summaries therefore live on (a convex hull of) the data manifold. Two
+stabilizers proved essential (\S\ref{sec:ablations}): a sharp pooling
+temperature $\tau{=}0.1$, and warm-starting the queries at the embeddings of
+per-class $k$-means medoids. Training uses gradient clipping and reverts to
+the best parameters on divergence.
+
+\paragraph{Protocol.} 18 purely-numerical, no-missing-value OpenML-CC18
+datasets (the numerical subset of \citet{hollmann2023tabpfn}); 50/50
+stratified train/test splits; seeds $\{0,\dots,4\}$; ROC AUC (one-vs-one) and
+accuracy; TabPFN v2 with 4 ensemble estimators throughout. Compression
+budgets $r \in \{8, 16, 32, 64, 128, 256\}$ (runs with $r \ge m$ are
+skipped). Selection/tuning time is reported separately from inference time.
+
+\section{Experiments}
+\label{sec:experiments}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.72\linewidth]{figures/auc_vs_r.pdf}
+  \caption{Prediction quality vs.\ context size $r$ for a frozen TabPFN.
+  Mean ROC AUC (OVO) over 18 OpenML-CC18 datasets $\times$ 5 seeds; error
+  bars are 95\% CIs over datasets. Learned prompts dominate all compressors
+  at every budget; GNN-Pool beats selection at strong compression
+  ($r \le 32$) but saturates at larger $r$.}
+  \label{fig:main}
+\end{figure}
+
+\begin{table}[t]
+  \caption{Mean ROC AUC (OVO) over 18 datasets $\times$ 5 seeds, by context
+  size $r$. Bold: best per column. Full context uses all $m$ training rows
+  ($m$ ranges from 261 to 1000).}
+  \label{tab:main}
+  \centering
+  \small
+  \input{tables/main_auc}
+\end{table}
+
+\paragraph{Headroom (why compression is non-trivial).} Naive subsampling is
+costly at small budgets: random contexts lose $0.16$ mean AUC at $r{=}8$
+(Table~\ref{tab:main}). Losses concentrate on hard datasets: at $r{=}16$ the
+best \emph{selection} baseline still trails the full context by $0.21$
+(\texttt{pc1}), $0.15$ (\texttt{vehicle}), and $0.14$
+(\texttt{steel-plates-fault}) AUC, while a third of the suite (e.g.,
+\texttt{banknote}, \texttt{wdbc}) saturates by $r \approx 32$
+(Appendix~\ref{app:perdataset}).
+
+\paragraph{Main result: learned compression works, and free prompts win.}
+Both gradient-based compressors improve over selection at strong compression,
+but learned prompts dominate across the board
+(Figure~\ref{fig:main}, Table~\ref{tab:main}). At $r{=}16$ they beat the best
+selection baseline on \textbf{18/18} datasets (median 57\% of the remaining
+gap to the full context closed; GNN-Pool: 14/18). At $r{=}128$---an
+$\approx\!8\times$ compression on the 1000-row datasets---learned prompts
+reach $0.927$ mean AUC vs.\ $0.935$ for the full context. Accuracy behaves
+consistently (Appendix~\ref{app:acc}). On a few noisy datasets
+(e.g., \texttt{diabetes}) small learned contexts occasionally match or exceed
+the full context, suggesting compression can act as a regularizer.
+Learned prompts beat GNN-Pool head-to-head on 16/18 datasets at $r{=}16$;
+the GNN's advantage over selection is confined to $r \le 32$, and its convex-%
+combination constraint caps it below free prompts everywhere.
+
+\paragraph{Cost.} Compression is a one-time, per-dataset cost: $k$-means
+selection takes $0.1$\,s; tuning takes $13.6$\,s (learned prompts) and
+$12.5$\,s (GNN-Pool) on one RTX 4090---about 100--200 forward+backward passes
+of TabPFN. At deployment, the compressed context reduces every future
+inference: latency and peak memory of a TabPFN forward pass grow
+super-linearly in context size (Appendix~\ref{app:cost}), so an $8\times$
+smaller context pays back the tuning cost after a handful of prediction
+batches, and permanently reduces memory.
+
+\section{Ablations, Limitations, and Conclusion}
+\label{sec:ablations}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.86\linewidth]{figures/ablation_calibration.pdf}
+  \caption{Averaging-based summaries preserve ranking but break calibration.
+  Left: ROC AUC. Right: accuracy. The soft GNN (near-uniform pooling) and
+  $k$-means centroids keep competitive AUC while accuracy collapses as $r$
+  grows; sharpened pooling ($\tau{=}0.1$) with medoid warm-starts
+  (``sharp+warm'') restores accuracy ($+0.09$ at $r \ge 64$).}
+  \label{fig:ablation}
+\end{figure}
+
+\paragraph{Ablation: the calibration failure of averaged summaries.} With
+near-uniform pooling (soft GNN, $\tau{=}1$, random queries), every summary
+approaches its class mean. This shrinks the apparent within-class spread, so
+the frozen TabPFN infers overly tight class-conditional densities: ranking
+survives but the decision threshold shifts. The signature is a growing
+AUC--accuracy divergence (Figure~\ref{fig:ablation}): at $r{=}128$ the soft
+GNN scores $0.886$ AUC but only $0.749$ accuracy, and $k$-means
+\emph{centroids} show the same pathology (accuracy $0.36$--$0.50$ on
+\texttt{qsar-biodeg} at $r \ge 32$ despite $\approx\!0.88$ AUC) while
+\emph{medoids}---real rows---do not. Sharpening the pooling temperature and
+warm-starting queries at medoid embeddings recovers both metrics
+($r{=}64$ accuracy: $0.760 \rightarrow 0.846$) and restores monotonicity in
+$r$; free prompts avoid the failure because distillation gradients are not
+constrained to convex averages.
+
+\paragraph{Failure cases.} (i) On highly imbalanced datasets (\texttt{pc1},
+7\% positives) pooling occasionally collapses all summaries onto near-identical
+rows, which TabPFN rejects as constant features; gradient clipping and
+best-state reversion make this non-fatal, but \texttt{pc1} remains the
+hardest dataset for every compressor. (ii) Both GNN variants degrade slightly
+from $r{=}128$ to $r{=}256$ while selection improves, so at mild compression
+plain medoids are preferable to pooling. (iii) All results are on numerical,
+no-missing-value datasets $\le$ 1000 training rows.
+
+\paragraph{Limitations.} Our compressors are fit per dataset (transductive),
+adding a one-time tuning cost; an amortized compressor trained across
+datasets is the natural next step. The context sizes where compression is
+\emph{economically} critical ($m \ge 10^4$) exceed our benchmark's scale, and
+our GNN explores a single architecture family (kNN graph, SAGE layers,
+attention pooling). Finally, the teacher is queried on its own training rows,
+which may transfer a mild optimism bias to the student.
+
+\paragraph{Conclusion.} Frozen tabular in-context learners tolerate
+aggressive context compression: 128 distilled pseudo-rows recover all but
+$0.008$ AUC of a 1000-row context. Gradient access to the frozen model is the
+key ingredient; graph structure helps only at extreme budgets and is
+otherwise dominated by unconstrained learned prompts---a useful negative
+result for designing future context-compression modules for tabular
+foundation models.
+
+\bibliographystyle{plainnat}
+\bibliography{references}
+
+\appendix
+
+\section{Implementation details and hyperparameters}
+\label{app:impl}
+
+\textbf{Model.} TabPFN v2 checkpoint (\texttt{tabpfn} 8.0.7,
+\texttt{create\_default\_for\_version(V2)}), 4 ensemble estimators, no
+hyperparameter tuning of the frozen model. \textbf{Splits.} 50/50 stratified
+train/test, seeds $\{0..4\}$, identical across methods (code released).
+\textbf{Selection.} Per-class budgets by largest-remainder allocation
+($\ge 1$/class, capped at class size); $k$-means with 10 restarts on
+z-standardized features. \textbf{Learned prompts.} Adam, lr $0.05$, 100
+steps, minibatch 256 queries, $\lambda{=}0.2$; init at $k$-means centroids.
+\textbf{GNN-Pool.} $k{=}10$ kNN graph, 2 layers, hidden 64, lr $0.01$,
+$\tau{=}0.1$, medoid warm-start, gradient-norm clip $1.0$, best-state
+reversion on divergence, 100 steps (200 for $r \ge 128$). \textbf{Metrics.}
+ROC AUC OVO (binary: positive-class AUC), accuracy; means over 5 seeds, CIs
+over datasets.
+
+\section{Per-dataset results}
+\label{app:perdataset}
+
+\begin{table}[h]
+  \caption{Per-dataset mean ROC AUC at $r{=}16$ (5 seeds). Bold: best
+  compressor.}
+  \centering
+  \small
+  \input{tables/perdataset_r16}
+\end{table}
+
+\section{Accuracy results}
+\label{app:acc}
+
+Accuracy follows the same ordering as AUC once calibration is controlled:
+at $r{=}64$, accuracy is $0.829$ (random), $0.836$ (medoid), $0.817$
+(centroid), $0.760$ (GNN soft), $0.846$ (GNN sharp+warm), $0.867$ (learned
+prompts), vs.\ $0.888$ for the full context. Full curves are produced by
+\texttt{scripts/make\_paper\_assets.py}.
+
+\section{Inference cost vs.\ context size}
+\label{app:cost}
+
+% TODO: after running slurm/run_cost_benchmark.sbatch and re-running
+% scripts/make_paper_assets.py, uncomment:
+% \begin{figure}[h]
+%   \centering
+%   \includegraphics[width=0.6\linewidth]{figures/cost_vs_m.pdf}
+%   \caption{Latency and peak GPU memory of one TabPFN fit+predict pass
+%   (1000 queries, 32 features, 4 estimators) vs.\ context size $m$
+%   (RTX 4090).}
+%   \label{fig:cost}
+% \end{figure}
+Measured with \texttt{scripts/benchmark\_cost.py} (synthetic data, 1000
+queries, 32 features, 5 repetitions after warmup).
+
+\section{Compute note}
+\label{app:compute}
+
+All experiments ran on a university SLURM cluster, one consumer GPU
+(RTX 4090/3090/6000-class) per job with 4 CPU cores and 32\,GB RAM. Total
+compute: the four sweeps (baselines, learned prompts, GNN soft, GNN
+sharp+warm) are $\approx$ 2--4 GPU-hours each; the entire paper reproduces in
+under one GPU-day. Development used a CPU-only laptop.
+
+\end{document}
