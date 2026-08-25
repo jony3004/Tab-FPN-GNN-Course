@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import numpy as np
 import torch
+from sklearn.cluster import KMeans
 from torch import nn
 
 from src.prompt_tuning import make_student, teacher_probs
@@ -39,7 +40,7 @@ class GNNCompressor(nn.Module):
     """kNN-graph message passing + per-class attention pooling to r rows."""
 
     def __init__(self, d_in: int, n_classes: int, class_budgets: dict[int, int],
-                 hidden: int = 64, n_layers: int = 2):
+                 hidden: int = 64, n_layers: int = 2, tau: float = 0.1):
         super().__init__()
         self.n_classes = n_classes
         self.class_budgets = class_budgets
@@ -54,24 +55,58 @@ class GNNCompressor(nn.Module):
             for c, r_c in class_budgets.items()
         })
         self.scale = hidden ** -0.5
+        # Pooling temperature: tau < 1 sharpens attention so summaries stay
+        # close to real rows (near-uniform attention averages whole classes,
+        # which shrinks class spread and miscalibrates TabPFN: high AUC, low
+        # accuracy — the same pathology as kmeans_centroid).
+        self.tau = tau
 
-    def forward(self, X_std: torch.Tensor, A_hat: torch.Tensor,
-                y: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
-        """Returns (X_prompt [r, d] in standardized space, y_prompt [r])."""
+    def embed(self, X_std: torch.Tensor, A_hat: torch.Tensor,
+              y: torch.Tensor) -> torch.Tensor:
+        """Node embeddings H after message passing ([m, hidden])."""
         H = torch.cat([X_std, nn.functional.one_hot(y, self.n_classes).float()],
                       dim=-1)
         for lin in self.layers:
             H = torch.relu(lin(torch.cat([H, A_hat @ H], dim=-1)))
+        return H
+
+    def forward(self, X_std: torch.Tensor, A_hat: torch.Tensor,
+                y: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+        """Returns (X_prompt [r, d] in standardized space, y_prompt [r])."""
+        H = self.embed(X_std, A_hat, y)
 
         Xs, ys = [], []
         for c, r_c in self.class_budgets.items():
             mask = y == c
-            logits = self.queries[str(c)] @ H[mask].T * self.scale  # [r_c, m_c]
-            S = torch.softmax(logits, dim=-1)  # each query: weights over nodes
+            logits = self.queries[str(c)] @ H[mask].T * self.scale / self.tau
+            S = torch.softmax(logits, dim=-1)  # [r_c, m_c] weights over nodes
             Xs.append(S @ X_std[mask])         # convex combos of real rows
             ys.append(torch.full((r_c,), c, dtype=torch.long,
                                  device=X_std.device))
         return torch.cat(Xs), torch.cat(ys)
+
+    @torch.no_grad()
+    def warm_start_queries(self, X_std: torch.Tensor, A_hat: torch.Tensor,
+                           y: torch.Tensor, seed: int = 0) -> None:
+        """Initialize queries from GNN embeddings of per-class k-means medoids.
+
+        With sharp tau, initial attention then peaks on the medoids'
+        neighborhoods, so step 0 approximates a graph-aware medoid selection
+        instead of 'every summary is the class mean'.
+        """
+        H = self.embed(X_std, A_hat, y)
+        for c, r_c in self.class_budgets.items():
+            mask = y == c
+            X_c = X_std[mask].cpu().numpy()
+            if r_c >= len(X_c):
+                nearest = np.arange(len(X_c))
+            else:
+                km = KMeans(n_clusters=r_c, random_state=seed,
+                            n_init=10).fit(X_c)
+                d = ((X_c[None, :, :]
+                      - km.cluster_centers_[:, None, :]) ** 2).sum(-1)
+                nearest = d.argmin(axis=1)  # keep duplicates: need exactly r_c
+            self.queries[str(c)].data.copy_(H[mask][nearest])
 
 
 def tune_gnn_prompts(
@@ -88,6 +123,8 @@ def tune_gnn_prompts(
     k: int = 10,
     hidden: int = 64,
     n_layers: int = 2,
+    tau: float = 0.1,
+    warm_start: bool = True,
     verbose: bool = True,
     teacher_p: np.ndarray | None = None,
 ) -> tuple[np.ndarray, np.ndarray, list[float]]:
@@ -107,7 +144,9 @@ def tune_gnn_prompts(
 
     budgets = allocate_per_class(y_tr, r)
     model = GNNCompressor(X_tr.shape[1], len(np.unique(y_tr)), budgets,
-                          hidden=hidden, n_layers=n_layers).to(dev)
+                          hidden=hidden, n_layers=n_layers, tau=tau).to(dev)
+    if warm_start:
+        model.warm_start_queries(X_std, A_hat, y_t, seed=seed)
 
     if teacher_p is None:
         teacher_p = teacher_probs(X_tr, y_tr, X_tr, max(n_estimators, 4),

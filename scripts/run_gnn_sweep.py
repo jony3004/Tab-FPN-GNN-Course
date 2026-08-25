@@ -38,6 +38,13 @@ def main():
     p.add_argument("--k", type=int, default=10, help="kNN graph neighbors")
     p.add_argument("--hidden", type=int, default=64)
     p.add_argument("--layers", type=int, default=2)
+    p.add_argument("--tau", type=float, default=0.1,
+                   help="pooling softmax temperature (1.0 = original soft "
+                        "version, for the ablation)")
+    p.add_argument("--no-warm-start", action="store_true",
+                   help="disable k-means-medoid query init (ablation)")
+    p.add_argument("--no-step-scaling", action="store_true",
+                   help="disable doubling of steps for r >= 128")
     p.add_argument("--n-estimators", type=int, default=4)
     p.add_argument("--device", default="cpu")
     p.add_argument("--selector-name", default="gnn_prompts",
@@ -56,10 +63,15 @@ def main():
             for r in args.r:
                 if r >= len(y_tr):
                     continue
+                # large-r runs are the underfit ones: give them more steps
+                steps = args.steps
+                if r >= 128 and not args.no_step_scaling:
+                    steps *= 2
                 t0 = time.perf_counter()
                 X_p, y_p, _ = tune_gnn_prompts(
-                    X_tr, y_tr, r, seed=seed, steps=args.steps, lr=args.lr,
+                    X_tr, y_tr, r, seed=seed, steps=steps, lr=args.lr,
                     k=args.k, hidden=args.hidden, n_layers=args.layers,
+                    tau=args.tau, warm_start=not args.no_warm_start,
                     device=args.device, verbose=False, teacher_p=teacher_p,
                 )
                 t_select = time.perf_counter() - t0
