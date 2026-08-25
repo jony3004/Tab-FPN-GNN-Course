@@ -47,9 +47,10 @@ OpenML-CC18 datasets (5 seeds), learned prompts dominate: at $r{=}16$ they
 beat the best selection baseline on 18/18 datasets, closing a median 57\% of
 the gap to the full context, and at $r{=}128$ ($\approx 8\times$ compression)
 they come within 0.008 ROC AUC of the full context. GNN-Pool beats selection
-at strong compression ($r \le 32$) but not free prompts, indicating that on
-small tabular contexts the graph inductive bias does not pay for its
-constraint to the data manifold. We further identify and fix a calibration
+at strong compression ($r \le 32$), and its message passing measurably
+improves over graph-free attention pooling (16/18 datasets at $r{=}16$), yet
+it never surpasses free prompts: the constraint to convex combinations of
+real rows---not the graph---is the binding limitation. We further identify and fix a calibration
 failure mode of averaging-based summaries---near-uniform pooling preserves AUC
 but collapses accuracy---via sharpened attention and medoid warm-starts, worth
 $+0.09$ accuracy at $r \ge 64$ in our ablation. Code, fixed splits, and all
@@ -203,8 +204,9 @@ best \emph{selection} baseline still trails the full context by $0.21$
 Both gradient-based compressors improve over selection at strong compression,
 but learned prompts dominate across the board
 (Figure~\ref{fig:main}, Table~\ref{tab:main}). At $r{=}16$ they beat the best
-selection baseline on \textbf{18/18} datasets (median 57\% of the remaining
-gap to the full context closed; GNN-Pool: 14/18). At $r{=}128$---an
+selection baseline on \textbf{18/18} datasets (Wilcoxon signed-rank
+$p = 7.6\times10^{-6}$; median 57\% of the remaining gap to the full context
+closed; GNN-Pool: 14/18). At $r{=}128$---an
 $\approx\!8\times$ compression on the 1000-row datasets---learned prompts
 reach $0.927$ mean AUC vs.\ $0.935$ for the full context. Accuracy behaves
 consistently (Appendix~\ref{app:acc}). On a few noisy datasets
@@ -218,10 +220,12 @@ combination constraint caps it below free prompts everywhere.
 selection takes $0.1$\,s; tuning takes $13.6$\,s (learned prompts) and
 $12.5$\,s (GNN-Pool) on one RTX 4090---about 100--200 forward+backward passes
 of TabPFN. At deployment, the compressed context reduces every future
-inference: latency and peak memory of a TabPFN forward pass grow
-super-linearly in context size (Appendix~\ref{app:cost}), so an $8\times$
-smaller context pays back the tuning cost after a handful of prediction
-batches, and permanently reduces memory.
+inference: one TabPFN fit+predict pass over 1000 queries costs
+$0.15$\,s / $173$\,MB at $m{=}8$--$128$ but $0.66$\,s / $905$\,MB at
+$m{=}4096$ (Appendix~\ref{app:cost}), so compressing a 4096-row context to
+$r{=}256$ cuts latency $\approx\!4\times$ and peak GPU memory
+$\approx\!3.5\times$ on every subsequent prediction, and the tuning cost
+amortizes after a handful of batches.
 
 \section{Ablations, Limitations, and Conclusion}
 \label{sec:ablations}
@@ -229,11 +233,12 @@ batches, and permanently reduces memory.
 \begin{figure}[t]
   \centering
   \includegraphics[width=0.86\linewidth]{figures/ablation_calibration.pdf}
-  \caption{Averaging-based summaries preserve ranking but break calibration.
-  Left: ROC AUC. Right: accuracy. The soft GNN (near-uniform pooling) and
-  $k$-means centroids keep competitive AUC while accuracy collapses as $r$
-  grows; sharpened pooling ($\tau{=}0.1$) with medoid warm-starts
-  (``sharp+warm'') restores accuracy ($+0.09$ at $r \ge 64$).}
+  \caption{Ablations. Left: ROC AUC. Right: accuracy. The soft GNN
+  (near-uniform pooling) and $k$-means centroids keep competitive AUC while
+  accuracy collapses as $r$ grows; sharpened pooling ($\tau{=}0.1$) with
+  medoid warm-starts (``sharp+warm'') restores accuracy ($+0.09$ at
+  $r \ge 64$). Removing message passing (``no graph'') from the sharp+warm
+  variant costs a further $0.026$ AUC at $r{=}16$.}
   \label{fig:ablation}
 \end{figure}
 
@@ -251,6 +256,18 @@ warm-starting queries at medoid embeddings recovers both metrics
 ($r{=}64$ accuracy: $0.760 \rightarrow 0.846$) and restores monotonicity in
 $r$; free prompts avoid the failure because distillation gradients are not
 constrained to convex averages.
+
+\paragraph{Ablation: does the graph matter?} To isolate the graph from the
+pooling mechanism, we remove message passing entirely (0 GNN layers): queries
+attend directly over raw node features, with the sharp temperature and
+medoid warm-start unchanged. The graph helps consistently at strong
+compression: with message passing, AUC improves on 16/18 datasets at
+$r{=}16$ ($+0.026$ mean, Wilcoxon $p{=}5\times10^{-4}$) and 15/18 at
+$r{=}32$ ($+0.020$), the gap shrinking as $r$ grows
+(Figure~\ref{fig:ablation}). So the $k$NN structure genuinely informs which
+rows to blend---but since even the full GNN trails free prompts on 16/18
+datasets at $r{=}16$, the binding limitation is the convex-combination
+constraint, not the absence of structure.
 
 \paragraph{Failure cases.} (i) On highly imbalanced datasets (\texttt{pc1},
 7\% positives) pooling occasionally collapses all summaries onto near-identical
@@ -272,10 +289,10 @@ which may transfer a mild optimism bias to the student.
 \paragraph{Conclusion.} Frozen tabular in-context learners tolerate
 aggressive context compression: 128 distilled pseudo-rows recover all but
 $0.008$ AUC of a 1000-row context. Gradient access to the frozen model is the
-key ingredient; graph structure helps only at extreme budgets and is
-otherwise dominated by unconstrained learned prompts---a useful negative
-result for designing future context-compression modules for tabular
-foundation models.
+key ingredient; a graph over the rows measurably improves pooled summaries at
+strong compression, but any pooling of real rows is dominated by
+unconstrained learned prompts---a useful guide for designing future
+context-compression modules for tabular foundation models.
 
 \bibliographystyle{plainnat}
 \bibliography{references}
@@ -322,18 +339,20 @@ prompts), vs.\ $0.888$ for the full context. Full curves are produced by
 \section{Inference cost vs.\ context size}
 \label{app:cost}
 
-% TODO: after running slurm/run_cost_benchmark.sbatch and re-running
-% scripts/make_paper_assets.py, uncomment:
-% \begin{figure}[h]
-%   \centering
-%   \includegraphics[width=0.6\linewidth]{figures/cost_vs_m.pdf}
-%   \caption{Latency and peak GPU memory of one TabPFN fit+predict pass
-%   (1000 queries, 32 features, 4 estimators) vs.\ context size $m$
-%   (RTX 4090).}
-%   \label{fig:cost}
-% \end{figure}
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=0.6\linewidth]{figures/cost_vs_m.pdf}
+  \caption{Latency and peak GPU memory of one TabPFN fit+predict pass
+  (1000 queries, 32 features, 4 estimators) vs.\ context size $m$
+  (RTX 4090-class GPU).}
+  \label{fig:cost}
+\end{figure}
 Measured with \texttt{scripts/benchmark\_cost.py} (synthetic data, 1000
-queries, 32 features, 5 repetitions after warmup).
+queries, 32 features, 5 repetitions after warmup, CUDA-synchronized).
+Latency is flat ($\approx 0.15$\,s) up to $m \approx 256$ where fixed
+overheads dominate, then grows to $0.31$\,s at $m{=}1024$ and $0.66$\,s at
+$m{=}4096$; peak memory grows from $173$\,MB ($m{=}8$) to $905$\,MB
+($m{=}4096$).
 
 \section{Compute note}
 \label{app:compute}

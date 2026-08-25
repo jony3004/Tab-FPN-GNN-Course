@@ -28,19 +28,23 @@ LABELS = {
     "kmeans_centroid": "$k$-means centroid",
     "gnn_prompts": "GNN-Pool (soft)",
     "gnn_prompts_v2": "GNN-Pool (sharp+warm)",
+    "gnn_prompts_nograph": "Pool, no graph (sharp+warm)",
     "learned_prompts": "Learned prompts",
 }
 COLORS = {
     "random": "#999999", "kmeans_medoid": "#E69F00",
     "kmeans_centroid": "#56B4E9", "gnn_prompts": "#CC79A7",
-    "gnn_prompts_v2": "#D55E00", "learned_prompts": "#009E73",
+    "gnn_prompts_v2": "#D55E00", "gnn_prompts_nograph": "#0072B2",
+    "learned_prompts": "#009E73",
 }
 
 
 def load() -> pd.DataFrame:
     files = ["results/week1_baselines.csv", "results/learned_prompts.csv",
-             "results/gnn_prompts_full.csv", "results/gnn_prompts_v2.csv"]
-    return pd.concat([pd.read_csv(f) for f in files], ignore_index=True)
+             "results/gnn_prompts_full.csv", "results/gnn_prompts_v2.csv",
+             "results/gnn_prompts_nograph.csv"]
+    return pd.concat([pd.read_csv(f) for f in files if os.path.exists(f)],
+                     ignore_index=True)
 
 
 def curve(df, selector, metric):
@@ -74,7 +78,8 @@ def fig_ablation(df):
     fig, axes = plt.subplots(1, 2, figsize=(5.5, 2.6), sharex=True)
     for ax, metric, name in zip(axes, ["roc_auc_ovo", "accuracy"],
                                 ["ROC AUC (OVO)", "Accuracy"]):
-        for sel in ["kmeans_centroid", "gnn_prompts", "gnn_prompts_v2"]:
+        for sel in ["kmeans_centroid", "gnn_prompts", "gnn_prompts_nograph",
+                    "gnn_prompts_v2"]:
             x, m, ci = curve(df, sel, metric)
             ax.errorbar(x, m, yerr=ci, marker="o", ms=3, capsize=2, lw=1.3,
                         color=COLORS[sel], label=LABELS[sel])
@@ -115,7 +120,7 @@ def fig_cost():
 def table_main(df):
     rs = [8, 16, 32, 64, 128, 256]
     order = ["random", "kmeans_medoid", "kmeans_centroid", "gnn_prompts",
-             "gnn_prompts_v2", "learned_prompts"]
+             "gnn_prompts_nograph", "gnn_prompts_v2", "learned_prompts"]
     per = (df[df.selector != "full"]
            .groupby(["selector", "r_requested"]).roc_auc_ovo.mean().unstack(1))
     full_auc = df[df.selector == "full"].groupby("dataset").roc_auc_ovo.mean().mean()
@@ -162,17 +167,24 @@ def table_perdataset(df, r=16):
 
 
 def stats(df):
+    from scipy.stats import wilcoxon
     print("\n=== stats for paper text ===")
     fullds = df[df.selector == "full"].groupby("dataset").roc_auc_ovo.mean()
     for r in [16, 32]:
         sub = df[df.r_requested == r]
         lp = sub[sub.selector == "learned_prompts"].groupby("dataset").roc_auc_ovo.mean()
         g2 = sub[sub.selector == "gnn_prompts_v2"].groupby("dataset").roc_auc_ovo.mean()
+        ng = sub[sub.selector == "gnn_prompts_nograph"].groupby("dataset").roc_auc_ovo.mean()
         sel = (sub[sub.selector.isin(["random", "kmeans_medoid", "kmeans_centroid"])]
                .groupby(["dataset", "selector"]).roc_auc_ovo.mean().groupby("dataset").max())
-        print(f"r={r}: learned wins vs best-selection {(lp > sel).sum()}/18; "
+        print(f"r={r}: learned wins vs best-selection {(lp > sel).sum()}/18 "
+              f"(Wilcoxon p={wilcoxon(lp, sel).pvalue:.2e}); "
               f"gnn_v2 wins vs best-selection {(g2 > sel).sum()}/18; "
               f"learned > gnn_v2 on {(lp > g2).sum()}/18")
+        if len(ng):
+            print(f"       gnn_v2 > no-graph on {(g2 > ng).sum()}/18 "
+                  f"(mean diff {(g2 - ng).mean():+.4f}, "
+                  f"Wilcoxon p={wilcoxon(g2, ng).pvalue:.2e})")
         gap = ((lp - sel) / (fullds - sel).clip(lower=1e-9)).clip(-1, 2)
         print(f"       learned median gap-closed: {gap.median():.0%}")
     for sel in ["kmeans_centroid", "learned_prompts", "gnn_prompts_v2"]:
