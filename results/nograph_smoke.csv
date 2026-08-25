@@ -1,0 +1,2 @@
+selector,r_requested,r_actual,n_train,n_test,seed,roc_auc_ovo,accuracy,t_select_s,t_fit_predict_s,dataset
+nograph_smoke,16,16,384,384,0,0.8005373134328357,0.7526041666666666,21.743077399999997,3.756688699999998,diabetes

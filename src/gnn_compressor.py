@@ -48,13 +48,18 @@ class GNNCompressor(nn.Module):
         self.layers = nn.ModuleList(
             nn.Linear(2 * dims[i], dims[i + 1]) for i in range(n_layers)
         )
+        # With n_layers=0 there is no message passing: queries attend directly
+        # over the raw node features [x || onehot(y)]. This is the
+        # "pooling-without-graph" ablation that isolates the graph's
+        # contribution from the attention-pooling mechanism itself.
+        emb_dim = dims[-1]
         # r_c learnable cluster queries per class; each query attends over the
         # class's node embeddings to produce one summary row.
         self.queries = nn.ParameterDict({
-            str(c): nn.Parameter(torch.randn(r_c, hidden) * 0.1)
+            str(c): nn.Parameter(torch.randn(r_c, emb_dim) * 0.1)
             for c, r_c in class_budgets.items()
         })
-        self.scale = hidden ** -0.5
+        self.scale = emb_dim ** -0.5
         # Pooling temperature: tau < 1 sharpens attention so summaries stay
         # close to real rows (near-uniform attention averages whole classes,
         # which shrinks class spread and miscalibrates TabPFN: high AUC, low
