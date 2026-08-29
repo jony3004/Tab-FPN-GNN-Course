@@ -27,22 +27,24 @@ LABELS = {
     "kmeans_medoid": "$k$-means medoid",
     "kmeans_centroid": "$k$-means centroid",
     "gnn_prompts": "GNN-Pool (soft)",
+    "gnn_prompts_soft": "GNN-Pool (soft)",
     "gnn_prompts_v2": "GNN-Pool (sharp+warm)",
     "gnn_prompts_nograph": "Pool, no graph (sharp+warm)",
+    "gnn_residual": "GNN-Pool + residual",
     "learned_prompts": "Learned prompts",
 }
 COLORS = {
     "random": "#999999", "kmeans_medoid": "#E69F00",
     "kmeans_centroid": "#56B4E9", "gnn_prompts": "#CC79A7",
     "gnn_prompts_v2": "#D55E00", "gnn_prompts_nograph": "#0072B2",
-    "learned_prompts": "#009E73",
+    "gnn_residual": "#8B4513", "learned_prompts": "#009E73",
 }
 
 
 def load() -> pd.DataFrame:
     files = ["results/week1_baselines.csv", "results/learned_prompts.csv",
              "results/gnn_prompts_full.csv", "results/gnn_prompts_v2.csv",
-             "results/gnn_prompts_nograph.csv"]
+             "results/gnn_prompts_nograph.csv", "results/gnn_residual.csv"]
     return pd.concat([pd.read_csv(f) for f in files if os.path.exists(f)],
                      ignore_index=True)
 
@@ -60,7 +62,7 @@ def fig_main(df):
     ax.axhline(full_auc, color="black", ls="--", lw=1.2,
                label=f"Full context ({full_auc:.3f})")
     for sel in ["random", "kmeans_medoid", "kmeans_centroid",
-                "gnn_prompts_v2", "learned_prompts"]:
+                "gnn_prompts_v2", "gnn_residual", "learned_prompts"]:
         x, m, ci = curve(df, sel, "roc_auc_ovo")
         ax.errorbar(x, m, yerr=ci, marker="o", ms=3.5, capsize=2, lw=1.4,
                     color=COLORS[sel], label=LABELS[sel])
@@ -120,7 +122,8 @@ def fig_cost():
 def table_main(df):
     rs = [8, 16, 32, 64, 128, 256]
     order = ["random", "kmeans_medoid", "kmeans_centroid", "gnn_prompts",
-             "gnn_prompts_nograph", "gnn_prompts_v2", "learned_prompts"]
+             "gnn_prompts_nograph", "gnn_prompts_v2", "gnn_residual",
+             "learned_prompts"]
     per = (df[df.selector != "full"]
            .groupby(["selector", "r_requested"]).roc_auc_ovo.mean().unstack(1))
     full_auc = df[df.selector == "full"].groupby("dataset").roc_auc_ovo.mean().mean()
@@ -166,6 +169,27 @@ def table_perdataset(df, r=16):
         f.write("\n".join(lines) + "\n")
 
 
+def table_geometry():
+    """Summary geometry: distance to real rows and within-class spread."""
+    if not os.path.exists("results/geometry.csv"):
+        print("NOTE: results/geometry.csv missing -- skipping geometry table.")
+        return
+    g = pd.read_csv("results/geometry.csv")
+    order = [s for s in ["kmeans_medoid", "kmeans_centroid", "gnn_prompts_soft",
+                         "gnn_prompts_v2", "gnn_residual", "learned_prompts"]
+             if s in set(g.selector)]
+    m = g.groupby("selector")[["d_nn_mean", "spread_ratio"]].mean()
+    lines = [r"\begin{tabular}{lcc}", r"\toprule",
+             r"Summary type & Dist.\ to nearest real row & Spread retained \\",
+             r"\midrule"]
+    for sel in order:
+        lines.append(f"{LABELS.get(sel, sel)} & {m.loc[sel, 'd_nn_mean']:.2f} "
+                     f"& {m.loc[sel, 'spread_ratio']:.2f}" + r" \\")
+    lines += [r"\bottomrule", r"\end{tabular}"]
+    with open(f"{TAB}/geometry.tex", "w") as f:
+        f.write("\n".join(lines) + "\n")
+
+
 def stats(df):
     from scipy.stats import wilcoxon
     print("\n=== stats for paper text ===")
@@ -185,6 +209,12 @@ def stats(df):
             print(f"       gnn_v2 > no-graph on {(g2 > ng).sum()}/18 "
                   f"(mean diff {(g2 - ng).mean():+.4f}, "
                   f"Wilcoxon p={wilcoxon(g2, ng).pvalue:.2e})")
+        rs = sub[sub.selector == "gnn_residual"].groupby("dataset").roc_auc_ovo.mean()
+        if len(rs):
+            print(f"       residual > gnn_v2 on {(rs > g2).sum()}/18 "
+                  f"(mean {(rs - g2).mean():+.4f}, p={wilcoxon(rs, g2).pvalue:.1e}); "
+                  f"residual vs learned: {(rs > lp).sum()}/18 "
+                  f"(mean {(rs - lp).mean():+.4f}, p={wilcoxon(rs, lp).pvalue:.2f})")
         gap = ((lp - sel) / (fullds - sel).clip(lower=1e-9)).clip(-1, 2)
         print(f"       learned median gap-closed: {gap.median():.0%}")
     for sel in ["kmeans_centroid", "learned_prompts", "gnn_prompts_v2"]:
@@ -201,5 +231,6 @@ if __name__ == "__main__":
     fig_cost()
     table_main(df)
     table_perdataset(df)
+    table_geometry()
     stats(df)
     print("\nAssets written to paper/figures and paper/tables")

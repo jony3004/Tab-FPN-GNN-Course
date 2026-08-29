@@ -77,6 +77,10 @@ def main():
                 X_tr, y_tr, args.r, seed=args.seed),
             "kmeans_medoid": lambda: select_kmeans_medoid(
                 X_tr, y_tr, args.r, seed=args.seed),
+            "gnn_prompts_soft": lambda: tune_gnn_prompts(
+                X_tr, y_tr, args.r, seed=args.seed, steps=args.steps,
+                tau=1.0, warm_start=False, device=args.device,
+                verbose=False, teacher_p=tp)[:2],
             "gnn_prompts_v2": lambda: tune_gnn_prompts(
                 X_tr, y_tr, args.r, seed=args.seed, steps=args.steps,
                 device=args.device, verbose=False, teacher_p=tp)[:2],
