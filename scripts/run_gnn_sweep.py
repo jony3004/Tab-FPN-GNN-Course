@@ -43,6 +43,9 @@ def main():
                         "version, for the ablation)")
     p.add_argument("--no-warm-start", action="store_true",
                    help="disable k-means-medoid query init (ablation)")
+    p.add_argument("--residual", action="store_true",
+                   help="add a free offset to each pooled summary, letting "
+                        "it leave the convex hull of the real rows")
     p.add_argument("--no-step-scaling", action="store_true",
                    help="disable doubling of steps for r >= 128")
     p.add_argument("--n-estimators", type=int, default=4)
@@ -73,6 +76,7 @@ def main():
                         X_tr, y_tr, r, seed=seed, steps=steps, lr=args.lr,
                         k=args.k, hidden=args.hidden, n_layers=args.layers,
                         tau=args.tau, warm_start=not args.no_warm_start,
+                        residual=args.residual,
                         device=args.device, verbose=False, teacher_p=teacher_p,
                     )
                     t_select = time.perf_counter() - t0

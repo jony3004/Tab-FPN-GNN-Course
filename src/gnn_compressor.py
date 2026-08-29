@@ -40,7 +40,8 @@ class GNNCompressor(nn.Module):
     """kNN-graph message passing + per-class attention pooling to r rows."""
 
     def __init__(self, d_in: int, n_classes: int, class_budgets: dict[int, int],
-                 hidden: int = 64, n_layers: int = 2, tau: float = 0.1):
+                 hidden: int = 64, n_layers: int = 2, tau: float = 0.1,
+                 residual: bool = False):
         super().__init__()
         self.n_classes = n_classes
         self.class_budgets = class_budgets
@@ -65,6 +66,17 @@ class GNNCompressor(nn.Module):
         # which shrinks class spread and miscalibrates TabPFN: high AUC, low
         # accuracy — the same pathology as kmeans_centroid).
         self.tau = tau
+        # Optional free offset added to each pooled summary. With residual
+        # off, summaries are strictly convex combinations of real rows; with
+        # it on (zero-initialized, so training starts from the pooled
+        # solution) they may leave the data hull. This tests directly whether
+        # the convex-combination constraint -- rather than the absence of
+        # structure -- is what caps pooled summaries below free prompts.
+        self.residual = residual
+        self.deltas = nn.ParameterDict({
+            str(c): nn.Parameter(torch.zeros(r_c, d_in))
+            for c, r_c in class_budgets.items()
+        }) if residual else None
 
     def embed(self, X_std: torch.Tensor, A_hat: torch.Tensor,
               y: torch.Tensor) -> torch.Tensor:
@@ -85,7 +97,10 @@ class GNNCompressor(nn.Module):
             mask = y == c
             logits = self.queries[str(c)] @ H[mask].T * self.scale / self.tau
             S = torch.softmax(logits, dim=-1)  # [r_c, m_c] weights over nodes
-            Xs.append(S @ X_std[mask])         # convex combos of real rows
+            summ = S @ X_std[mask]             # convex combos of real rows
+            if self.residual:
+                summ = summ + self.deltas[str(c)]
+            Xs.append(summ)
             ys.append(torch.full((r_c,), c, dtype=torch.long,
                                  device=X_std.device))
         return torch.cat(Xs), torch.cat(ys)
@@ -130,6 +145,7 @@ def tune_gnn_prompts(
     n_layers: int = 2,
     tau: float = 0.1,
     warm_start: bool = True,
+    residual: bool = False,
     verbose: bool = True,
     teacher_p: np.ndarray | None = None,
 ) -> tuple[np.ndarray, np.ndarray, list[float]]:
@@ -149,7 +165,8 @@ def tune_gnn_prompts(
 
     budgets = allocate_per_class(y_tr, r)
     model = GNNCompressor(X_tr.shape[1], len(np.unique(y_tr)), budgets,
-                          hidden=hidden, n_layers=n_layers, tau=tau).to(dev)
+                          hidden=hidden, n_layers=n_layers, tau=tau,
+                          residual=residual).to(dev)
     if warm_start:
         model.warm_start_queries(X_std, A_hat, y_t, seed=seed)
 
