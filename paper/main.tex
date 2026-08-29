@@ -253,9 +253,12 @@ amortizes after a handful of batches.
 
 \paragraph{Ablation: the calibration failure of averaged summaries.} With
 near-uniform pooling (soft GNN, $\tau{=}1$, random queries), every summary
-approaches its class mean. This shrinks the apparent within-class spread, so
-the frozen TabPFN infers overly tight class-conditional densities: ranking
-survives but the decision threshold shifts. The signature is a growing
+approaches its class mean. This shrinks the apparent within-class spread---%
+measured directly, soft pooling retains only $0.59$ of the spread of
+$k$-means medoids, versus $0.92$ after sharpening
+(Appendix~\ref{app:geometry})---so the frozen TabPFN infers overly tight
+class-conditional densities: ranking survives but the decision threshold
+shifts. The signature is a growing
 AUC--accuracy divergence (Figure~\ref{fig:ablation}): at $r{=}128$ the soft
 GNN scores $0.886$ AUC but only $0.749$ accuracy, and $k$-means
 \emph{centroids} show the same pathology (accuracy $0.36$--$0.50$ on
@@ -373,9 +376,11 @@ prompts), vs.\ $0.888$ for the full context. Full curves are produced by
   mean Euclidean distance from each summary to its closest training row.
   \emph{Spread retained}: mean pairwise distance among same-class summaries,
   divided by that of the real rows of that class. Selection baselines are
-  diverse by construction ($1.3$--$1.4$); pooled summaries collapse toward
-  their class interior, while free prompts stay diverse and extrapolate
-  furthest.}
+  diverse by construction ($1.3$--$1.4$). Soft pooling collapses summaries
+  toward their class mean ($0.59$; the calibration failure of
+  \S\ref{sec:ablations}), sharpening largely repairs it ($0.92$), and free
+  prompts stay fully diverse ($1.44$) while extrapolating twice as far from
+  the data as any pooled variant.}
   \centering
   \small
   \input{tables/geometry}
