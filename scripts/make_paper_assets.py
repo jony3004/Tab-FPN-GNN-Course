@@ -146,13 +146,15 @@ def table_main(df):
 
 
 def table_perdataset(df, r=16):
-    order = ["random", "kmeans_centroid", "gnn_prompts_v2", "learned_prompts"]
+    order = ["random", "kmeans_centroid", "gnn_prompts_v2", "gnn_residual",
+             "learned_prompts"]
     sub = df[(df.r_requested == r) & df.selector.isin(order)]
     per = sub.groupby(["dataset", "selector"]).roc_auc_ovo.mean().unstack(1)
     fullds = df[df.selector == "full"].groupby("dataset").roc_auc_ovo.mean()
     per["full"] = fullds
-    lines = [r"\begin{tabular}{lccccc}", r"\toprule",
-             r"Dataset & Random & $k$-means c. & GNN-Pool v2 & Learned & Full \\",
+    lines = [r"\begin{tabular}{lcccccc}", r"\toprule",
+             r"Dataset & Random & $k$-means c. & GNN-Pool & +residual & "
+             r"Learned & Full \\",
              r"\midrule"]
     for ds in sorted(per.index):
         row = per.loc[ds]
