@@ -1,13 +1,3 @@
-"""Generate the paper's figures (PDF) and tables (LaTeX) from result CSVs.
-
-Reads:  results/baselines.csv, results/learned_prompts.csv,
-        results/gnn_prompts_soft.csv, results/gnn_prompts_v2.csv,
-        results/cost_gpu.csv (optional)
-Writes: paper/figures/*.pdf, paper/tables/*.tex, and prints key statistics
-        used in the paper text.
-
-Usage: python scripts/make_paper_assets.py
-"""
 
 from __future__ import annotations
 

@@ -1,13 +1,4 @@
-"""Learned-prompts sweep: tune r pseudo-rows per (dataset, seed, r), evaluate.
 
-Produces CSV rows with selector='learned_prompts', schema-compatible with the
-other result CSVs. The full-context teacher is computed once per
-(dataset, seed) and reused across all r values; tuning time lands in
-t_select_s.
-
-Usage:
-    python scripts/run_prompt_sweep.py --device cuda --seeds 0 1 2 3 4
-"""
 
 from __future__ import annotations
 

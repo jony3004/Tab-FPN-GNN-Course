@@ -1,12 +1,4 @@
-"""TabPFN inference latency and peak GPU memory vs context size.
 
-For each context size m, times one fit+predict pass over a fixed query set
-and records peak GPU memory. Synthetic Gaussian data (cost depends on shapes,
-not values), repeated `--reps` times after a warmup.
-
-Usage:
-    python scripts/benchmark_cost.py --device cuda --out results/cost.csv
-"""
 
 from __future__ import annotations
 

@@ -1,10 +1,3 @@
-"""Context-selection baselines: compress m training rows to r context rows.
-
-All selectors take (X_train, y_train, r, seed) and return (X_ctx, y_ctx).
-Class budgets are allocated proportionally to class frequency (largest
-remainder), with at least one row per class, capped by class size.
-"""
-
 from __future__ import annotations
 
 import numpy as np

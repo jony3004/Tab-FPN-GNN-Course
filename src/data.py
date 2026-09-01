@@ -1,11 +1,3 @@
-"""Dataset loading and fixed splits.
-
-The 18 purely-numerical, no-missing-value datasets from the OpenML-CC18 suite
-used in the TabPFN paper (Hollmann et al., ICLR 2023, Table 7: all CC18
-datasets with <= 2000 samples, <= 100 features, <= 10 classes, restricted to
-those with only numerical features and no missing values).
-"""
-
 from __future__ import annotations
 
 import numpy as np

@@ -1,12 +1,4 @@
-"""GNN-compressor sweep: same protocol as run_prompt_sweep.py.
 
-Produces CSV rows with selector='gnn_prompts' (override with
---selector-name), schema-compatible with the other result CSVs. The flags
---tau, --no-warm-start, --layers and --residual select the ablation arms.
-
-Usage:
-    python scripts/run_gnn_sweep.py --device cuda --seeds 0 1 2 3 4
-"""
 
 from __future__ import annotations
 

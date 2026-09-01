@@ -1,10 +1,4 @@
-"""Plot ROC AUC vs. context size r, aggregated over datasets and seeds.
 
-The 'full' selector is drawn as a horizontal reference line.
-
-Usage:
-    python scripts/plot_curves.py --csv results/baselines.csv
-"""
 
 from __future__ import annotations
 

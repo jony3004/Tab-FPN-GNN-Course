@@ -1,13 +1,4 @@
-"""Geometry of compressed summaries relative to the real training rows.
 
-Measured in standardized feature space, per summary type:
-  * d_nn   : distance to the nearest real training row
-  * spread : mean pairwise distance among summaries of the same class,
-             relative to the real within-class spread (1.0 = matches data)
-
-Usage:
-    python scripts/analyze_geometry.py --device cuda --r 16
-"""
 
 from __future__ import annotations
 
@@ -100,7 +91,8 @@ def main():
                 pd.DataFrame(rows).to_csv(args.out, index=False)
 
     df = pd.DataFrame(rows)
-    print("\n=== mean over datasets ===")
+    print(f"\n=== mean over {df.dataset.nunique()} datasets x "
+          f"{df.seed.nunique()} seeds ===")
     print(df.groupby("selector")[["d_nn_mean", "spread_ratio"]]
           .mean().round(3).to_string())
     print(f"\nWrote {len(rows)} rows to {args.out}")

@@ -1,9 +1,4 @@
-"""Selection-baseline sweep: frozen TabPFN over datasets x seeds x r.
 
-Usage (from the repo root):
-    python scripts/run_baselines.py
-    python scripts/run_baselines.py --datasets wdbc diabetes --seeds 0 --r 32 64
-"""
 
 from __future__ import annotations
 

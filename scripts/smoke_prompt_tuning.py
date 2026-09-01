@@ -1,10 +1,4 @@
-"""Quick check that gradient-based prompt tuning works end to end.
 
-Runs on one small dataset with few steps; compares the tuned prompts against
-the kmeans_centroid warm start and the full context.
-
-Usage: python scripts/smoke_prompt_tuning.py [--dataset diabetes] [--r 16]
-"""
 
 from __future__ import annotations
 

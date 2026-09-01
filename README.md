@@ -10,25 +10,14 @@ and inference time.
 python -m pip install -r requirements.txt
 ```
 
-Python >= 3.10. The TabPFN **v2** checkpoint is downloaded on first use; we
-pin v2 because newer checkpoints require an interactive HuggingFace license
-flow. Datasets are fetched from OpenML via scikit-learn and cached locally.
-
-On a SLURM cluster, prefetch the model and datasets on the login node first
-(compute nodes may have no internet access):
-
-```bash
-python scripts/prefetch.py
-```
+Python >= 3.10. 
 
 ## Data and evaluation protocol
 
-- 18 purely-numerical, no-missing-value datasets from OpenML-CC18 (the
-  numerical subset of the TabPFN paper's benchmark), listed in `src/data.py`.
-- Fixed 50/50 stratified train/test splits, deterministic per seed; seeds
-  {0, 1, 2, 3, 4}.
-- Context budgets `r` in {8, 16, 32, 64, 128, 256}; runs with `r >= m` are
-  skipped.
+- 18 datasets from OpenML-CC18 (the numerical subset of the TabPFN paper's benchmark), 
+listed in `src/data.py`.
+- Fixed 50/50 stratified train/test splits, deterministic per seed; seeds {0, 1, 2, 3, 4}.
+- Context budgets `r` in {8, 16, 32, 64, 128, 256}
 - Metrics: ROC AUC (one-vs-one) and accuracy. Selection/tuning time and
   fit+predict time are recorded per run.
 - Every sweep writes one CSV row per (dataset, seed, selector, r), written
@@ -86,16 +75,6 @@ python scripts/make_paper_assets.py
 ```
 
 ## Compute note
-
-All reported results were produced on a university SLURM cluster, one
-consumer GPU (RTX 4090/3090/6000-class) per job, 4 CPU cores, 32 GB RAM.
-Each full sweep (18 datasets x 5 seeds x 6 budgets) takes roughly 2 hours;
-the cost benchmark and geometry analysis take minutes. The whole paper
-reproduces in under one GPU-day. Development ran CPU-only, where the same
-sweeps take several hours.
-
-## Repo layout
-
 ```
 src/data.py               datasets and fixed splits
 src/selection.py          selection baselines and per-class budgets

@@ -1,10 +1,3 @@
-"""Shared sweep loop over datasets x seeds x context sizes.
-
-A compressor is a callable (X_tr, y_tr, r, seed, teacher_p) -> (X_ctx, y_ctx).
-`run_sweep` evaluates the frozen TabPFN on each compressed context and appends
-one CSV row per run.
-"""
-
 from __future__ import annotations
 
 import os

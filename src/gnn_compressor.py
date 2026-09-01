@@ -1,13 +1,3 @@
-"""GNN context compressor for TabPFN.
-
-kNN graph over training rows -> GraphSAGE-style message passing -> per-class
-attention pooling to r summary rows (convex combinations of real rows in
-standardized feature space), trained with the same distillation loss as
-src/prompt_tuning.py.
-
-Dense adjacency in pure PyTorch; no torch_geometric needed at these sizes.
-"""
-
 from __future__ import annotations
 
 import numpy as np

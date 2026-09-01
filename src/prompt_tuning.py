@@ -1,14 +1,3 @@
-"""Learned prompts: r pseudo-rows optimized through a frozen TabPFN.
-
-Learns X_p (free parameters) with fixed labels y_p so that TabPFN conditioned
-on (X_p, y_p) matches its own full-context predictions.
-
-Gradients reach X_p via the tabpfn differentiable path:
-  - TabPFNClassifier(differentiable_input=True, fit_mode="fit_preprocessors")
-  - clf.fit_with_differentiable_input(X_tensor, y_tensor)
-  - clf.forward(X_query, use_inference_mode=True)  -> differentiable probs
-"""
-
 from __future__ import annotations
 
 import numpy as np

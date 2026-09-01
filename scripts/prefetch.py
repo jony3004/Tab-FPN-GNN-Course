@@ -1,13 +1,3 @@
-"""Pre-download everything the benchmark needs (run ONCE on the login node).
-
-SLURM compute nodes often have no internet access, so fetch the OpenML
-datasets and the TabPFN v2 checkpoint into their caches beforehand.
-Respects the cache env vars:
-    TABPFN_MODEL_CACHE_DIR  (TabPFN checkpoint)
-    SCIKIT_LEARN_DATA       (OpenML datasets)
-
-Usage: python scripts/prefetch.py
-"""
 
 from __future__ import annotations
 
