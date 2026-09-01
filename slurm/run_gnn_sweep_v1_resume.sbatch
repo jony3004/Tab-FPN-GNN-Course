@@ -19,12 +19,9 @@ export SCIKIT_LEARN_DATA="$HOME/scikit_learn_data"
 
 cd "$SLURM_SUBMIT_DIR"
 
-# Resume of the v1 (soft ablation) GNN sweep, which crashed at pc1 r=256
-# before the robustness guards existed. Reruns pc1 in full (its partial
-# seed-0 rows are dropped in the merge below) plus the 6 datasets that never
-# ran. IMPORTANT: the script's defaults are now the v2 config, so the v1
-# configuration is pinned explicitly: tau=1.0 (soft), no warm start, flat
-# 100 steps.
+# Resume of the soft-pooling sweep: reruns pc1 plus the datasets that did
+# not complete. The v1 config is pinned explicitly (the script now defaults
+# to v2): tau=1.0, no warm start, flat 100 steps.
 "$PY" scripts/run_gnn_sweep.py \
     --device cuda \
     --seeds 0 1 2 3 4 \
@@ -44,8 +41,8 @@ merged.to_csv("results/gnn_prompts_full.csv", index=False)
 print(f"merged: {len(merged)} rows, {merged.dataset.nunique()} datasets")
 EOF
 
-"$PY" scripts/plot_week1.py \
-    --csv results/week1_baselines.csv results/learned_prompts.csv results/gnn_prompts_full.csv \
-    --out results/week3_auc_vs_r.png
+"$PY" scripts/plot_curves.py \
+    --csv results/baselines.csv results/learned_prompts.csv results/gnn_prompts_full.csv \
+    --out results/auc_vs_r_all.png
 
 echo "=== DONE ==="

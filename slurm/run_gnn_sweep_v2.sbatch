@@ -19,10 +19,8 @@ export SCIKIT_LEARN_DATA="$HOME/scikit_learn_data"
 
 cd "$SLURM_SUBMIT_DIR"
 
-# GNN compressor v2: sharpened pooling (tau=0.1), k-means-medoid query
-# warm start, 2x steps for r >= 128. Separate CSV + selector label so it can
-# run in parallel with the original (soft, tau=1.0) sweep, which then serves
-# as the "no sharpening / no warm start" ablation.
+# Sharpened pooling (tau=0.1), k-means-medoid query warm start, 2x steps
+# for r >= 128.
 "$PY" scripts/run_gnn_sweep.py \
     --device cuda \
     --seeds 0 1 2 3 4 \

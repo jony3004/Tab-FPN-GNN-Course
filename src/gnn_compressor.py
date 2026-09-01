@@ -1,14 +1,11 @@
-"""Week 3: GNN context compressor for TabPFN.
+"""GNN context compressor for TabPFN.
 
-Pipeline: kNN graph over training rows -> GraphSAGE-style message passing ->
-per-class soft-attention pooling to r summary rows (convex combinations of
-real rows, weighted in standardized feature space) -> frozen TabPFN.
-Trained end-to-end through the frozen TabPFN with the same distillation loss
-as free learned prompts (src/prompt_tuning.py), so the comparison between the
-two isolates the contribution of the graph + pooling inductive bias.
+kNN graph over training rows -> GraphSAGE-style message passing -> per-class
+attention pooling to r summary rows (convex combinations of real rows in
+standardized feature space), trained with the same distillation loss as
+src/prompt_tuning.py.
 
-Pure PyTorch (dense adjacency): no torch_geometric dependency needed for
-m <= ~2000 context rows.
+Dense adjacency in pure PyTorch; no torch_geometric needed at these sizes.
 """
 
 from __future__ import annotations
@@ -49,10 +46,7 @@ class GNNCompressor(nn.Module):
         self.layers = nn.ModuleList(
             nn.Linear(2 * dims[i], dims[i + 1]) for i in range(n_layers)
         )
-        # With n_layers=0 there is no message passing: queries attend directly
-        # over the raw node features [x || onehot(y)]. This is the
-        # "pooling-without-graph" ablation that isolates the graph's
-        # contribution from the attention-pooling mechanism itself.
+        # n_layers=0: no message passing, queries attend over raw features.
         emb_dim = dims[-1]
         # r_c learnable cluster queries per class; each query attends over the
         # class's node embeddings to produce one summary row.
@@ -61,17 +55,12 @@ class GNNCompressor(nn.Module):
             for c, r_c in class_budgets.items()
         })
         self.scale = emb_dim ** -0.5
-        # Pooling temperature: tau < 1 sharpens attention so summaries stay
-        # close to real rows (near-uniform attention averages whole classes,
-        # which shrinks class spread and miscalibrates TabPFN: high AUC, low
-        # accuracy — the same pathology as kmeans_centroid).
+        # tau < 1 sharpens attention, keeping summaries close to real rows;
+        # near-uniform attention averages whole classes and miscalibrates
+        # TabPFN (high AUC, low accuracy).
         self.tau = tau
-        # Optional free offset added to each pooled summary. With residual
-        # off, summaries are strictly convex combinations of real rows; with
-        # it on (zero-initialized, so training starts from the pooled
-        # solution) they may leave the data hull. This tests directly whether
-        # the convex-combination constraint -- rather than the absence of
-        # structure -- is what caps pooled summaries below free prompts.
+        # Zero-initialized free offset per summary; lets pooled rows leave the
+        # convex hull of the real rows.
         self.residual = residual
         self.deltas = nn.ParameterDict({
             str(c): nn.Parameter(torch.zeros(r_c, d_in))
@@ -110,9 +99,8 @@ class GNNCompressor(nn.Module):
                            y: torch.Tensor, seed: int = 0) -> None:
         """Initialize queries from GNN embeddings of per-class k-means medoids.
 
-        With sharp tau, initial attention then peaks on the medoids'
-        neighborhoods, so step 0 approximates a graph-aware medoid selection
-        instead of 'every summary is the class mean'.
+        With sharp tau, step 0 then approximates a graph-aware medoid
+        selection rather than a class mean.
         """
         H = self.embed(X_std, A_hat, y)
         for c, r_c in self.class_budgets.items():
@@ -180,10 +168,9 @@ def tune_gnn_prompts(
     opt = torch.optim.Adam(model.parameters(), lr=lr)
     losses = []
 
-    # Track the best parameters seen; the sharp temperature scales query
-    # gradients by 1/tau, so an occasional step can blow up (NaN loss) or
-    # collapse all prompts onto one row, which TabPFN rejects ("all features
-    # constant"). We recover by reverting to the best state instead of dying.
+    # Sharp tau scales query gradients by 1/tau, so a step can blow up (NaN)
+    # or collapse all prompts onto one row, which TabPFN rejects as constant
+    # features. Revert to the best state instead of failing the run.
     best_state = {k: v.detach().clone() for k, v in model.state_dict().items()}
     best_loss = float("inf")
 

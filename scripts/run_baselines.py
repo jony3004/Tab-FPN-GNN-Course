@@ -1,8 +1,8 @@
-"""Week-1 benchmark: frozen TabPFN + context-selection baselines.
+"""Selection-baseline sweep: frozen TabPFN over datasets x seeds x r.
 
 Usage (from the repo root):
-    python scripts/run_week1.py                          # full run, 3 seeds
-    python scripts/run_week1.py --datasets wdbc diabetes --seeds 0 --r 32 64
+    python scripts/run_baselines.py
+    python scripts/run_baselines.py --datasets wdbc diabetes --seeds 0 --r 32 64
 """
 
 from __future__ import annotations
@@ -28,7 +28,7 @@ def main():
     p.add_argument("--n-estimators", type=int, default=4,
                    help="TabPFN ensemble size (lower = faster on CPU)")
     p.add_argument("--device", default="cpu")
-    p.add_argument("--out", default="results/week1_baselines.csv")
+    p.add_argument("--out", default="results/baselines.csv")
     args = p.parse_args()
 
     os.makedirs(os.path.dirname(args.out), exist_ok=True)

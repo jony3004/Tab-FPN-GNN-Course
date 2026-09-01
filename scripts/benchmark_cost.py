@@ -1,11 +1,8 @@
-"""Cost benchmark: TabPFN inference latency and peak GPU memory vs context size.
+"""TabPFN inference latency and peak GPU memory vs context size.
 
-Produces the quality-vs-cost panel the project statement asks for: for a grid
-of context sizes m, measure wall-clock fit+predict time and (on CUDA) peak
-GPU memory of a single frozen-TabPFN inference pass over a fixed query set.
-
-Uses synthetic Gaussian data (cost depends on shapes, not values), d=32
-features, 2 classes, 1000 query rows, repeated `--reps` times after a warmup.
+For each context size m, times one fit+predict pass over a fixed query set
+and records peak GPU memory. Synthetic Gaussian data (cost depends on shapes,
+not values), repeated `--reps` times after a warmup.
 
 Usage:
     python scripts/benchmark_cost.py --device cuda --out results/cost.csv

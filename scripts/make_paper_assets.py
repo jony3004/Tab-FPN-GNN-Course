@@ -1,6 +1,6 @@
 """Generate the paper's figures (PDF) and tables (LaTeX) from result CSVs.
 
-Reads:  results/week1_baselines.csv, results/learned_prompts.csv,
+Reads:  results/baselines.csv, results/learned_prompts.csv,
         results/gnn_prompts_full.csv, results/gnn_prompts_v2.csv,
         results/cost_gpu.csv (optional)
 Writes: paper/figures/*.pdf, paper/tables/*.tex, and prints key statistics
@@ -42,7 +42,7 @@ COLORS = {
 
 
 def load() -> pd.DataFrame:
-    files = ["results/week1_baselines.csv", "results/learned_prompts.csv",
+    files = ["results/baselines.csv", "results/learned_prompts.csv",
              "results/gnn_prompts_full.csv", "results/gnn_prompts_v2.csv",
              "results/gnn_prompts_nograph.csv", "results/gnn_residual.csv"]
     return pd.concat([pd.read_csv(f) for f in files if os.path.exists(f)],

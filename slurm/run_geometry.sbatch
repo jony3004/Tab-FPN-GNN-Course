@@ -19,10 +19,8 @@ export SCIKIT_LEARN_DATA="$HOME/scikit_learn_data"
 
 cd "$SLURM_SUBMIT_DIR"
 
-# Geometry analysis only (~4 min on GPU): distance to nearest real row and
-# within-class spread retained, for all summary types including the soft
-# pooling variant whose spread collapse the paper attributes the calibration
-# failure to.
+# Distance to nearest real row and within-class spread retained, per
+# summary type (~4 min on GPU).
 "$PY" scripts/analyze_geometry.py --device cuda --r 16 --out results/geometry.csv
 
 echo "=== DONE ==="

@@ -1,7 +1,7 @@
 """GNN-compressor sweep: same protocol as run_prompt_sweep.py.
 
-Produces CSV rows with selector='gnn_prompts', schema-compatible with the
-week-1 baselines and learned-prompts CSVs.
+Produces CSV rows with selector='gnn_prompts' (override with
+--selector-name), schema-compatible with the other result CSVs.
 
 Usage:
     python scripts/run_gnn_sweep.py --device cuda --seeds 0 1 2 3 4

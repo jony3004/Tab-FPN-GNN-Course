@@ -1,15 +1,9 @@
-"""Where do compressed summaries live relative to the real data?
+"""Geometry of compressed summaries relative to the real training rows.
 
-Measures, in standardized feature space, how far each summary row sits from
-the training distribution:
+Measured in standardized feature space, per summary type:
   * d_nn   : distance to the nearest real training row
   * spread : mean pairwise distance among summaries of the same class,
              relative to the real within-class spread (1.0 = matches data)
-
-Motivation: pooled summaries are convex combinations of real rows, so they
-are confined to the data hull and shrink within-class spread (the mechanism
-behind the AUC/accuracy divergence). Free prompts are unconstrained. This
-script quantifies both, explaining *why* the methods rank as they do.
 
 Usage:
     python scripts/analyze_geometry.py --device cuda --r 16

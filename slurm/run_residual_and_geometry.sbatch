@@ -19,10 +19,8 @@ export SCIKIT_LEARN_DATA="$HOME/scikit_learn_data"
 
 cd "$SLURM_SUBMIT_DIR"
 
-# (a) GNN-Pool + residual: pooled summaries plus a free (zero-initialized)
-# offset, so they may leave the convex hull of the real rows. Tests whether
-# the hull constraint -- not missing structure -- is what caps pooled
-# summaries below free prompts. Same config as v2 otherwise.
+# (a) v2 config plus a zero-initialized free offset per summary, letting
+# pooled rows leave the convex hull of the real rows.
 "$PY" scripts/run_gnn_sweep.py \
     --device cuda \
     --seeds 0 1 2 3 4 \
@@ -30,8 +28,7 @@ cd "$SLURM_SUBMIT_DIR"
     --selector-name gnn_residual \
     --out results/gnn_residual.csv
 
-# (b) Geometry analysis: how far summaries sit from real rows, and how much
-# within-class spread they retain. Explains the ranking of the methods.
+# (b) Geometry: distance to real rows and within-class spread retained.
 "$PY" scripts/analyze_geometry.py \
     --device cuda --r 16 --out results/geometry.csv
 

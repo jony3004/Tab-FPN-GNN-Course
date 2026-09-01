@@ -1,10 +1,9 @@
-"""Plot the Week-1 headroom curve: ROC AUC vs. context size r.
+"""Plot ROC AUC vs. context size r, aggregated over datasets and seeds.
 
-Aggregates over datasets and seeds. The 'full' selector is drawn as a
-horizontal reference line at each dataset's full context size.
+The 'full' selector is drawn as a horizontal reference line.
 
 Usage:
-    python scripts/plot_week1.py --csv results/week1_baselines.csv
+    python scripts/plot_curves.py --csv results/baselines.csv
 """
 
 from __future__ import annotations
@@ -18,9 +17,9 @@ import pandas as pd
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--csv", nargs="+", default=["results/week1_baselines.csv"],
+    p.add_argument("--csv", nargs="+", default=["results/baselines.csv"],
                    help="one or more result CSVs (concatenated before plotting)")
-    p.add_argument("--out", default="results/week1_auc_vs_r.png")
+    p.add_argument("--out", default="results/auc_vs_r.png")
     p.add_argument("--metric", default="roc_auc_ovo",
                    choices=["roc_auc_ovo", "accuracy"])
     args = p.parse_args()

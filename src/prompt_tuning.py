@@ -1,14 +1,9 @@
-"""Week-2 starter: free learned prompts (TuneTables-style) for TabPFN.
+"""Learned prompts: r pseudo-rows optimized through a frozen TabPFN.
 
-Learn r pseudo-rows ("prompts") X_p with fixed class labels y_p such that a
-frozen TabPFN conditioned on (X_p, y_p) matches the predictions of the same
-TabPFN conditioned on the full training set (knowledge distillation).
+Learns X_p (free parameters) with fixed labels y_p so that TabPFN conditioned
+on (X_p, y_p) matches its own full-context predictions.
 
-This is (a) the strongest non-graph compression baseline and (b) the ablation
-anchor for the GNN compressor: the GNN must beat *this* to show that graph
-structure helps, not just learned vectors.
-
-Uses the tabpfn package's supported differentiable path:
+Gradients reach X_p via the tabpfn differentiable path:
   - TabPFNClassifier(differentiable_input=True, fit_mode="fit_preprocessors")
   - clf.fit_with_differentiable_input(X_tensor, y_tensor)
   - clf.forward(X_query, use_inference_mode=True)  -> differentiable probs

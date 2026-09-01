@@ -19,10 +19,8 @@ export SCIKIT_LEARN_DATA="$HOME/scikit_learn_data"
 
 cd "$SLURM_SUBMIT_DIR"
 
-# Pooling-WITHOUT-graph ablation: identical to GNN-Pool v2 (sharp tau=0.1,
-# medoid warm start, step scaling) but with ZERO message-passing layers --
-# queries attend directly over raw node features. Any gap vs
-# results/gnn_prompts_v2.csv isolates the graph's contribution.
+# Ablation: v2 config (sharp tau, medoid warm start, step scaling) with
+# zero message-passing layers -- queries attend over raw node features.
 "$PY" scripts/run_gnn_sweep.py \
     --device cuda \
     --seeds 0 1 2 3 4 \

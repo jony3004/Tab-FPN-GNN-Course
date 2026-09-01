@@ -26,8 +26,8 @@ cd "$SLURM_SUBMIT_DIR"
     --out results/gnn_prompts.csv
 
 # Combined figure: selection baselines + free prompts + GNN prompts
-"$PY" scripts/plot_week1.py \
-    --csv results/week1_baselines.csv results/learned_prompts.csv results/gnn_prompts.csv \
-    --out results/week3_auc_vs_r.png
+"$PY" scripts/plot_curves.py \
+    --csv results/baselines.csv results/learned_prompts.csv results/gnn_prompts.csv \
+    --out results/auc_vs_r_all.png
 
 echo "=== DONE ==="

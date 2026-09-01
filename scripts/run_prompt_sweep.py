@@ -1,8 +1,8 @@
 """Learned-prompts sweep: tune r pseudo-rows per (dataset, seed, r), evaluate.
 
 Produces CSV rows with selector='learned_prompts', schema-compatible with
-results/week1_baselines.csv so the two files can be concatenated and plotted
-together with scripts/plot_week1.py.
+results/baselines.csv so the two files can be concatenated and plotted
+together with scripts/plot_curves.py.
 
 The full-context teacher is computed once per (dataset, seed) and reused
 across all r values. Tuning time is recorded in t_select_s.
