@@ -27,7 +27,7 @@ def main():
     for name in CC18_NUMERICAL_18:
         X, y = load_dataset(name)
         print(f"  {name}: X={X.shape}, classes={len(np.unique(y))}")
-    print("All datasets cached. Ready for sbatch.")
+    print("All datasets cached.")
 
 
 if __name__ == "__main__":

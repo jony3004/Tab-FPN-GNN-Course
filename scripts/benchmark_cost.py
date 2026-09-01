@@ -32,7 +32,8 @@ def main():
     X_query = rng.normal(size=(args.n_query, args.d))
     cuda = args.device.startswith("cuda")
 
-    os.makedirs(os.path.dirname(args.out), exist_ok=True)
+    if os.path.dirname(args.out):
+        os.makedirs(os.path.dirname(args.out), exist_ok=True)
     rows = []
     for m in args.m:
         X_ctx = rng.normal(size=(m, args.d))

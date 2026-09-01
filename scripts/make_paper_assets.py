@@ -94,7 +94,7 @@ def fig_ablation(df):
 def fig_cost():
     if not os.path.exists("results/cost_gpu.csv"):
         print("NOTE: results/cost_gpu.csv missing -- run "
-              "slurm/run_cost_benchmark.sbatch, then rerun this script.")
+              "scripts/benchmark_cost.py, then rerun this script.")
         return
     c = pd.read_csv("results/cost_gpu.csv")
     fig, ax1 = plt.subplots(figsize=(4.2, 2.8))

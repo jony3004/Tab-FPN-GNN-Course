@@ -49,7 +49,8 @@ def main():
     p.add_argument("--out", default="results/geometry.csv")
     args = p.parse_args()
 
-    os.makedirs(os.path.dirname(args.out), exist_ok=True)
+    if os.path.dirname(args.out):
+        os.makedirs(os.path.dirname(args.out), exist_ok=True)
     rows = []
     for name in args.datasets:
         X, y = load_dataset(name)
