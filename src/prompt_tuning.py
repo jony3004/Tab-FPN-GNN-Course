@@ -16,7 +16,7 @@ import torch
 from tabpfn import TabPFNClassifier
 from tabpfn.model_loading import ModelVersion
 
-from src.selection import allocate_per_class, select_kmeans_centroid
+from src.selection import select_kmeans_centroid
 
 
 def make_student(n_estimators: int, device: str, seed: int) -> TabPFNClassifier:
@@ -118,9 +118,3 @@ def tune_prompts(
     # De-standardize back to data space: these are the r learned pseudo-rows.
     X_out = (X_p.detach().cpu().numpy() * sd + mu).astype(np.float64)
     return X_out, y0, losses
-
-
-def select_learned_prompts(X, y, r, seed=0, **kwargs):
-    """Selector-style wrapper so evaluate.py can use learned prompts directly."""
-    X_p, y_p, _ = tune_prompts(X, y, r, seed=seed, **kwargs)
-    return X_p, y_p

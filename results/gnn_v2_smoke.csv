@@ -1,2 +1,0 @@
-selector,r_requested,r_actual,n_train,n_test,seed,roc_auc_ovo,accuracy,t_select_s,t_fit_predict_s,dataset
-gnn_prompts,16,16,384,384,0,0.7960597014925374,0.7578125,23.87268370000001,4.864190900000011,diabetes

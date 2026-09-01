@@ -72,7 +72,7 @@ Ablation arms of the GNN compressor:
 ```bash
 # soft pooling, no warm start
 python scripts/run_gnn_sweep.py --tau 1.0 --no-warm-start --no-step-scaling \
-    --selector-name gnn_prompts --out results/gnn_prompts.csv
+    --selector-name gnn_prompts --out results/gnn_prompts_soft.csv
 # no message passing
 python scripts/run_gnn_sweep.py --layers 0 \
     --selector-name gnn_prompts_nograph --out results/gnn_prompts_nograph.csv
@@ -99,7 +99,7 @@ sweeps take several hours.
 ```
 src/data.py               datasets and fixed splits
 src/selection.py          selection baselines and per-class budgets
-src/evaluate.py           evaluation harness (one CSV row per run)
+src/sweep.py              shared sweep loop (one CSV row per run)
 src/prompt_tuning.py      learned prompts via differentiable TabPFN
 src/gnn_compressor.py     kNN graph + attention pooling compressor
 

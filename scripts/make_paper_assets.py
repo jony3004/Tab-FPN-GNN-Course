@@ -1,7 +1,7 @@
 """Generate the paper's figures (PDF) and tables (LaTeX) from result CSVs.
 
 Reads:  results/baselines.csv, results/learned_prompts.csv,
-        results/gnn_prompts_full.csv, results/gnn_prompts_v2.csv,
+        results/gnn_prompts_soft.csv, results/gnn_prompts_v2.csv,
         results/cost_gpu.csv (optional)
 Writes: paper/figures/*.pdf, paper/tables/*.tex, and prints key statistics
         used in the paper text.
@@ -21,6 +21,10 @@ import pandas as pd  # noqa: E402
 
 FIG = "paper/figures"
 TAB = "paper/tables"
+# Values within this margin of the column best are bolded together.
+BOLD_TOL = 5e-4
+# Dataset names are truncated to fit the table column.
+NAME_WIDTH = 28
 
 LABELS = {
     "random": "Random subsample",
@@ -43,7 +47,7 @@ COLORS = {
 
 def load() -> pd.DataFrame:
     files = ["results/baselines.csv", "results/learned_prompts.csv",
-             "results/gnn_prompts_full.csv", "results/gnn_prompts_v2.csv",
+             "results/gnn_prompts_soft.csv", "results/gnn_prompts_v2.csv",
              "results/gnn_prompts_nograph.csv", "results/gnn_residual.csv"]
     return pd.concat([pd.read_csv(f) for f in files if os.path.exists(f)],
                      ignore_index=True)
@@ -136,7 +140,7 @@ def table_main(df):
             v = per.loc[sel, r]
             best = per[r].max()
             s = f"{v:.3f}"
-            vals.append(rf"\textbf{{{s}}}" if abs(v - best) < 5e-4 else s)
+            vals.append(rf"\textbf{{{s}}}" if abs(v - best) < BOLD_TOL else s)
         lines.append(f"{LABELS[sel]} & " + " & ".join(vals) + r" \\")
     lines += [r"\midrule",
               rf"Full context ($r{{=}}m$) & \multicolumn{{6}}{{c}}{{{full_auc:.3f}}} \\",
@@ -162,8 +166,8 @@ def table_perdataset(df, r=16):
         cells = []
         for sel in order:
             s = f"{row[sel]:.3f}"
-            cells.append(rf"\textbf{{{s}}}" if abs(row[sel] - best) < 5e-4 else s)
-        name = ds.replace("_", r"\_")[:28]
+            cells.append(rf"\textbf{{{s}}}" if abs(row[sel] - best) < BOLD_TOL else s)
+        name = ds.replace("_", r"\_")[:NAME_WIDTH]
         lines.append(f"{name} & " + " & ".join(cells)
                      + f" & {row['full']:.3f}" + r" \\")
     lines += [r"\bottomrule", r"\end{tabular}"]

@@ -49,11 +49,10 @@ def geometry(X_p, y_p, X_tr, y_tr) -> dict:
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--datasets", nargs="+",
-                   default=["vehicle", "qsar-biodeg", "steel-plates-fault",
-                            "mfeat-karhunen", "diabetes", "wdbc"])
+    p.add_argument("--datasets", nargs="+", default=list(CC18_NUMERICAL_18),
+                   choices=list(CC18_NUMERICAL_18))
     p.add_argument("--r", type=int, default=16)
-    p.add_argument("--seed", type=int, default=0)
+    p.add_argument("--seeds", nargs="+", type=int, default=[0, 1, 2, 3, 4])
     p.add_argument("--steps", type=int, default=100)
     p.add_argument("--device", default="cpu")
     p.add_argument("--out", default="results/geometry.csv")
@@ -63,37 +62,42 @@ def main():
     rows = []
     for name in args.datasets:
         X, y = load_dataset(name)
-        X_tr, _, y_tr, _ = fixed_split(X, y, args.seed)
-        tp = teacher_probs(X_tr, y_tr, X_tr, 4, args.device, args.seed)
+        for seed in args.seeds:
+            X_tr, _, y_tr, _ = fixed_split(X, y, seed)
+            if args.r >= len(y_tr):
+                continue
+            tp = teacher_probs(X_tr, y_tr, X_tr, 4, args.device, seed)
+            kw = dict(seed=seed, steps=args.steps, device=args.device,
+                      verbose=False, teacher_p=tp)
 
-        variants = {
-            "kmeans_centroid": lambda: select_kmeans_centroid(
-                X_tr, y_tr, args.r, seed=args.seed),
-            "kmeans_medoid": lambda: select_kmeans_medoid(
-                X_tr, y_tr, args.r, seed=args.seed),
-            "gnn_prompts_soft": lambda: tune_gnn_prompts(
-                X_tr, y_tr, args.r, seed=args.seed, steps=args.steps,
-                tau=1.0, warm_start=False, device=args.device,
-                verbose=False, teacher_p=tp)[:2],
-            "gnn_prompts_v2": lambda: tune_gnn_prompts(
-                X_tr, y_tr, args.r, seed=args.seed, steps=args.steps,
-                device=args.device, verbose=False, teacher_p=tp)[:2],
-            "gnn_residual": lambda: tune_gnn_prompts(
-                X_tr, y_tr, args.r, seed=args.seed, steps=args.steps,
-                residual=True, device=args.device, verbose=False,
-                teacher_p=tp)[:2],
-            "learned_prompts": lambda: tune_prompts(
-                X_tr, y_tr, args.r, seed=args.seed, steps=args.steps,
-                device=args.device, verbose=False, teacher_p=tp)[:2],
-        }
-        for sel, fn in variants.items():
-            X_p, y_p = fn()
-            g = geometry(np.asarray(X_p), np.asarray(y_p), X_tr, y_tr)
-            g.update(dataset=name, selector=sel, r=args.r, seed=args.seed)
-            rows.append(g)
-            print(f"[{name}] {sel:16s} d_nn={g['d_nn_mean']:.3f} "
-                  f"spread_ratio={g['spread_ratio']:.3f}", flush=True)
-            pd.DataFrame(rows).to_csv(args.out, index=False)
+            variants = {
+                "kmeans_centroid": lambda: select_kmeans_centroid(
+                    X_tr, y_tr, args.r, seed=seed),
+                "kmeans_medoid": lambda: select_kmeans_medoid(
+                    X_tr, y_tr, args.r, seed=seed),
+                "gnn_prompts_soft": lambda: tune_gnn_prompts(
+                    X_tr, y_tr, args.r, tau=1.0, warm_start=False, **kw)[:2],
+                "gnn_prompts_v2": lambda: tune_gnn_prompts(
+                    X_tr, y_tr, args.r, **kw)[:2],
+                "gnn_residual": lambda: tune_gnn_prompts(
+                    X_tr, y_tr, args.r, residual=True, **kw)[:2],
+                "learned_prompts": lambda: tune_prompts(
+                    X_tr, y_tr, args.r, **kw)[:2],
+            }
+            for sel, fn in variants.items():
+                try:
+                    X_p, y_p = fn()
+                except Exception as e:
+                    print(f"[{name} seed={seed}] {sel} FAILED: "
+                          f"{type(e).__name__}", flush=True)
+                    continue
+                g = geometry(np.asarray(X_p), np.asarray(y_p), X_tr, y_tr)
+                g.update(dataset=name, selector=sel, r=args.r, seed=seed)
+                rows.append(g)
+                print(f"[{name} seed={seed}] {sel:16s} "
+                      f"d_nn={g['d_nn_mean']:.3f} "
+                      f"spread_ratio={g['spread_ratio']:.3f}", flush=True)
+                pd.DataFrame(rows).to_csv(args.out, index=False)
 
     df = pd.DataFrame(rows)
     print("\n=== mean over datasets ===")

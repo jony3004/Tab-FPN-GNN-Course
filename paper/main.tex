@@ -32,25 +32,17 @@ replacing the $m$ context rows with $r \ll m$ summary rows while preserving
 TabPFN's predictions as closely as possible. We compare selection baselines
 (random, $k$-means medoids/centroids) against two gradient-based compressors
 trained by distilling the full-context predictions through the frozen model:
-(i) \emph{learned prompts}, free pseudo-rows optimized directly, and (ii)
-\emph{GNN-Pool}, a graph neural network over a $k$NN row graph that pools the
-context into $r$ convex combinations of real rows. On 18 numerical
-OpenML-CC18 datasets (5 seeds), learned prompts outperform all baselines: at
-$r{=}16$ they beat the best selection baseline on 18/18 datasets, closing a
-median 57\% of the gap to the full context, and at $r{=}128$
-($\approx 8\times$ compression) they come within 0.008 ROC AUC of the full
-context. GNN-Pool beats selection
-at strong compression ($r \le 32$), and its message passing measurably
-improves over graph-free attention pooling (16/18 datasets at $r{=}16$), yet
-it never surpasses free prompts. Relaxing its convex-combination constraint
-with a free offset recovers roughly half of that gap (14/18 datasets,
-$p{=}0.007$) but not all of it, and a geometric analysis shows why: pooled
-summaries retain only $0.92$ of the within-class spread that selected real
-rows do, whereas free prompts match it while ranging twice as far from the
-data. We also identify a calibration failure in averaging-based summaries,
-where near-uniform pooling preserves AUC but collapses accuracy. Sharpening
-the attention temperature ($\tau{=}0.1$) combined with medoid warm-starts
-resolves this, yielding a $+0.09$ accuracy improvement at $r \ge
+\emph{learned prompts}, free pseudo-rows optimized directly, and
+\emph{GNN-Pool}, which pools a $k$NN row graph into $r$ convex combinations
+of real rows. On 18 numerical OpenML-CC18 datasets (5 seeds), learned prompts
+beat the best selection baseline on 18/18 datasets at $r{=}16$, and at
+$r{=}128$ ($\approx 8\times$ compression) come within 0.008 ROC AUC of the
+full context. GNN-Pool improves on graph-free pooling but never reaches
+learned prompts, even once its convex-combination constraint is relaxed. We
+also identify a calibration failure in averaging-based summaries, where
+near-uniform pooling preserves AUC but collapses accuracy, and show that a
+sharpened attention temperature with medoid warm-starts recovers $+0.09$
+accuracy at $r \ge
 64$.\footnote{\texttt{https://github.com/jony3004/Tab-FPN-GNN-Course}}
 \end{abstract}
 
@@ -81,9 +73,8 @@ datasets used by \citet{hollmann2023tabpfn}, with fixed splits, 5 seeds, and
 matched budgets $r \in \{8, \dots, 256\}$ (causing a $O(r^2 + rq)$ complexity instead), spanning selection baselines and
 two gradient-based compressors trained by prediction distillation.
 \textbf{(2)} Evidence that data-space \emph{learned prompts} are an effective
-compressor for tabular ICL, while \emph{GNN-pooled} summaries---despite
-beating selection at high compression---do not surpass free prompts,
-localizing the value (and the cost) of the graph inductive bias.
+compressor for tabular ICL, while \emph{GNN-pooled} summaries beat selection
+at high compression but do not surpass free prompts.
 \textbf{(3)} An analysis of a calibration failure mode specific to
 averaging-based summaries, its fix (sharpened pooling + medoid warm-start),
 and documented failure cases on highly imbalanced datasets.
@@ -151,15 +142,16 @@ $H \leftarrow \mathrm{ReLU}(W[H \,\|\, \hat{A}H])$ produce embeddings $H$.
 For each class $c$, $r_c$ learnable queries $Q_c$ attend over that class's
 node embeddings, $S_c = \mathrm{softmax}(Q_c H_c^\top / (\sqrt{h}\,\tau))$,
 and the summaries are convex combinations of real rows, $X_c^{(s)} = S_c
-X_c$. Summaries therefore live on (a convex hull of) the data manifold. Two
-modifications were necessary to stabilize training (\S\ref{sec:ablations}): a
-sharp pooling temperature $\tau{=}0.1$, and warm-starting the queries at the
-embeddings of per-class $k$-means medoids. Training uses gradient clipping
-and reverts to the best parameters on divergence. As a controlled relaxation
-we also consider \emph{GNN-Pool + residual}, which adds a zero-initialized
-free offset $\delta_j$ to each summary, $s_j = (S X)_j + \delta_j$: training
-starts exactly at the pooled solution but may then leave the convex hull of
-the real rows, isolating the effect of that constraint.
+X_c$. Each summary is therefore constrained to the convex hull of its class's
+training rows. Two modifications were necessary to stabilize training
+(\S\ref{sec:ablations}): a sharp pooling temperature $\tau{=}0.1$, and
+warm-starting the queries at the embeddings of per-class $k$-means medoids.
+Training uses gradient clipping and reverts to the best parameters on
+divergence. As a controlled relaxation we also consider \emph{GNN-Pool +
+residual}, which adds a zero-initialized free offset $\delta_j$ to each
+summary, $s_j = (S X)_j + \delta_j$: training starts exactly at the pooled
+solution but may then leave the convex hull, isolating the effect of that
+constraint.
 
 \paragraph{Protocol.} 18 purely-numerical, no-missing-value OpenML-CC18
 datasets (the numerical subset of \citet{hollmann2023tabpfn}); 50/50
@@ -208,9 +200,9 @@ but learned prompts achieve the highest AUC at every budget
 (Figure~\ref{fig:main}, Table~\ref{tab:main}). At $r{=}16$ they beat the best
 selection baseline on \textbf{18/18} datasets (Wilcoxon signed-rank
 $p = 7.6\times10^{-6}$; median 57\% of the remaining gap to the full context
-closed; GNN-Pool: 14/18). At $r{=}128$---an
-$\approx\!8\times$ compression on the 1000-row datasets---learned prompts
-reach $0.927$ mean AUC vs.\ $0.935$ for the full context. Accuracy behaves
+closed; GNN-Pool: 14/18). At $r{=}128$, an
+$\approx\!8\times$ compression on the 1000-row datasets, learned prompts
+reach $0.927$ mean AUC against $0.935$ for the full context. Accuracy behaves
 consistently (Appendix~\ref{app:acc}). On a few noisy datasets
 (e.g., \texttt{diabetes}) small learned contexts occasionally match or exceed
 the full context, suggesting compression can act as a regularizer.
@@ -221,7 +213,7 @@ relaxing its hull constraint it remains below free prompts
 
 \paragraph{Cost.} Compression is a one-time, per-dataset cost: $k$-means
 selection takes $0.1$\,s; tuning takes $13.6$\,s (learned prompts) and
-$12.5$\,s (GNN-Pool) on one RTX 4090---about 100--200 forward+backward passes
+$12.5$\,s (GNN-Pool) on one RTX 4090, about 100--200 forward+backward passes
 of TabPFN. At deployment, the compressed context reduces every future
 inference: one TabPFN fit+predict pass over 1000 queries costs
 $0.15$\,s / $173$\,MB at $m{=}8$--$128$ but $0.66$\,s / $905$\,MB at
@@ -247,21 +239,21 @@ amortizes after a handful of batches.
 
 \paragraph{Ablation: the calibration failure of averaged summaries.} With
 near-uniform pooling (soft GNN, $\tau{=}1$, random queries), every summary
-approaches its class mean. This shrinks the apparent within-class spread---%
+approaches its class mean. This shrinks the apparent within-class spread:
 measured directly, soft pooling retains only $0.59$ of the spread of
-$k$-means medoids, versus $0.92$ after sharpening
-(Appendix~\ref{app:geometry})---so the frozen TabPFN infers overly tight
-class-conditional densities: ranking survives but the decision threshold
-shifts. The signature is a growing
-AUC--accuracy divergence (Figure~\ref{fig:ablation}): at $r{=}128$ the soft
+$k$-means medoids, against $0.92$ after sharpening
+(Appendix~\ref{app:geometry}). The frozen TabPFN then infers overly tight
+class-conditional densities, so ranking survives but the decision threshold
+shifts. AUC and accuracy diverge as $r$ grows
+(Figure~\ref{fig:ablation}): at $r{=}128$ the soft
 GNN scores $0.886$ AUC but only $0.749$ accuracy, and $k$-means
 \emph{centroids} show the same pathology (accuracy $0.36$--$0.50$ on
 \texttt{qsar-biodeg} at $r \ge 32$ despite $\approx\!0.88$ AUC) while
-\emph{medoids}---real rows---do not. Sharpening the pooling temperature and
-warm-starting queries at medoid embeddings recovers both metrics
-($r{=}64$ accuracy: $0.760 \rightarrow 0.846$) and restores monotonicity in
-$r$; free prompts avoid the failure because distillation gradients are not
-constrained to convex averages.
+\emph{medoids}, which are real rows, do not. Sharpening the pooling
+temperature and warm-starting queries at medoid embeddings recovers both
+metrics ($r{=}64$ accuracy: $0.760 \rightarrow 0.846$) and restores
+monotonicity in $r$. Free prompts avoid the failure because distillation
+gradients are not constrained to convex averages.
 
 \paragraph{Ablation: does the graph matter?} To isolate the graph from the
 pooling mechanism, we remove message passing entirely (0 GNN layers): queries
@@ -270,27 +262,28 @@ medoid warm-start unchanged. The graph helps consistently at strong
 compression: with message passing, AUC improves on 16/18 datasets at
 $r{=}16$ ($+0.026$ mean, Wilcoxon $p{=}5\times10^{-4}$) and 15/18 at
 $r{=}32$ ($+0.020$), the gap shrinking as $r$ grows
-(Figure~\ref{fig:ablation}). So the $k$NN structure provides beneficial
-structural signal for row aggregation, even though the full GNN still trails
-free prompts on 16/18 datasets at $r{=}16$.
+(Figure~\ref{fig:ablation}). The $k$NN structure therefore provides
+beneficial structural signal for row aggregation, even though the full GNN
+still trails free prompts on 16/18 datasets at $r{=}16$.
 
 \paragraph{Ablation: is the convex-hull constraint the binding limitation?}
 Adding a free offset to each pooled summary (\S\ref{sec:method}) improves
-GNN-Pool consistently---$+0.010$ AUC at $r{=}16$ (14/18 datasets,
-$p{=}0.007$) and $+0.009$ at $r{=}32$ (14/18, $p{=}0.002$)---so the
-constraint does cost real accuracy. But the relaxation only closes about half
-the remaining gap to free prompts, which still win by $0.007$ at $r{=}16$ and
-by a \emph{widening} $0.021$ at $r{=}256$. Two mechanisms explain the
-remaining gap. Geometrically (Appendix~\ref{app:geometry}), pooled summaries
-are markedly less diverse than the rows they summarize---retaining $0.92$ of
-the within-class spread of $k$-means medoids' $1.43$---while free prompts
-match medoid-level diversity ($1.44$) and sit twice as far from any real row
-($3.04$ vs.\ $1.50$). Optimization-wise, the residual offset optimizes
-against an un-converged base representation, and the query count grows with
-$r$, which is consistent with the gap widening at large $r$. We therefore
-attribute the advantage of free prompts to the \emph{parameterization} as a
-whole---direct, unconstrained coordinates in data space are both more
-expressive and easier to optimize---rather than to the hull constraint alone.
+GNN-Pool consistently: $+0.010$ AUC at $r{=}16$ (14/18 datasets,
+$p{=}0.007$) and $+0.009$ at $r{=}32$ (14/18, $p{=}0.002$). The constraint
+therefore costs real accuracy. It does not account for the whole difference,
+however, since free prompts still win by $0.007$ at $r{=}16$ and by a
+\emph{widening} $0.021$ at $r{=}256$. Part of what remains is diversity:
+pooled summaries are less varied than the rows they summarize, retaining
+$0.92$ of the within-class spread of $k$-means medoids against those medoids'
+$1.43$, while free prompts match medoid-level diversity at $1.44$ and sit
+twice as far from any real row ($3.04$ against $1.50$;
+Appendix~\ref{app:geometry}). Part is optimization: the residual offset is
+fit against a base representation that is itself still changing, and the
+number of pooled queries grows with $r$, which fits the widening gap at large
+$r$. We therefore attribute the advantage of free prompts to the
+\emph{parameterization} as a whole, direct unconstrained coordinates in data
+space being both more expressive and easier to optimize, rather than to the
+hull constraint alone.
 
 \paragraph{Failure cases.} (i) On highly imbalanced datasets (\texttt{pc1},
 7\% positives) pooling occasionally collapses all summaries onto near-identical
@@ -303,21 +296,21 @@ no-missing-value datasets $\le$ 1000 training rows.
 
 \paragraph{Limitations.} Our compressors are fit per dataset (transductive),
 adding a one-time tuning cost; an amortized compressor trained across
-datasets is the natural next step. The context sizes where compression is
+datasets is a natural next step. The context sizes where compression is
 \emph{economically} critical ($m \ge 10^4$) exceed our benchmark's scale, and
 our GNN explores a single architecture family (kNN graph, SAGE layers,
-attention pooling). Finally, the teacher is queried on its own training rows,
-which may transfer a mild optimism bias to the student.
+attention pooling). The geometric analysis of
+Appendix~\ref{app:geometry} is run at a smaller scale than the main
+benchmark (6 datasets, one seed), so we treat it as explanatory rather than
+confirmatory. Finally, the teacher is queried on its own training rows, which
+may make the student's estimates optimistic.
 
 \paragraph{Conclusion.} Frozen tabular in-context learners tolerate
 aggressive context compression: 128 distilled pseudo-rows recover all but
-$0.008$ AUC of a 1000-row context. Gradient access to the frozen model is the
-key ingredient; a graph over the rows measurably improves pooled summaries at
-strong compression, and relaxing their hull constraint improves them further,
-yet both remain below simple unconstrained prompts in data space.
-For tabular ICL, expressive-but-simple parameterizations beat structured
-ones---a useful guide for designing future context-compression modules for
-tabular foundation models.
+$0.008$ AUC of a 1000-row context. Gradient access to the frozen model is
+what makes this work. A graph over the rows measurably improves pooled
+summaries at strong compression, and relaxing their hull constraint improves
+them further, but both stay below unconstrained prompts in data space.
 
 \bibliographystyle{plainnat}
 \bibliography{references}
@@ -358,15 +351,15 @@ over datasets.
 Accuracy follows the same ordering as AUC once calibration is controlled:
 at $r{=}64$, accuracy is $0.829$ (random), $0.836$ (medoid), $0.817$
 (centroid), $0.760$ (GNN soft), $0.846$ (GNN sharp+warm), $0.867$ (learned
-prompts), vs.\ $0.888$ for the full context. Full curves are produced by
+prompts), against $0.888$ for the full context. Full curves are produced by
 \texttt{scripts/make\_paper\_assets.py}.
 
 \section{Geometry of compressed summaries}
 \label{app:geometry}
 
 \begin{table}[h]
-  \caption{Where summaries live, in standardized feature space
-  ($r{=}16$, seed 0, 6 datasets). \emph{Dist.\ to nearest real row}:
+  \caption{Where summaries live, in standardized feature space, at $r{=}16$
+  on 6 datasets with one seed. \emph{Dist.\ to nearest real row}:
   mean Euclidean distance from each summary to its closest training row.
   \emph{Spread retained}: mean pairwise distance among same-class summaries,
   divided by that of the real rows of that class. Selection baselines are

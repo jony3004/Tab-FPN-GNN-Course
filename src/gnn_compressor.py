@@ -196,12 +196,10 @@ def tune_gnn_prompts(
                 print(f"  step {step:4d} diverged ({type(e).__name__}); "
                       f"reverting to best state", flush=True)
             model.load_state_dict(best_state)
-            opt = torch.optim.Adam(model.parameters(), lr=lr / 2)
             continue
 
         if not torch.isfinite(loss):
             model.load_state_dict(best_state)
-            opt = torch.optim.Adam(model.parameters(), lr=lr / 2)
             continue
 
         if loss.item() < best_loss:

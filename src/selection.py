@@ -13,21 +13,27 @@ from sklearn.preprocessing import StandardScaler
 
 
 def allocate_per_class(y: np.ndarray, r: int) -> dict[int, int]:
-    """Split budget r across classes proportionally (>=1 each, <= class size)."""
+    """Split budget r across classes proportionally (>=1 each, <= class size).
+
+    Largest-remainder allocation: floor the proportional shares, then hand out
+    the leftover budget to the classes with the largest fractional parts,
+    skipping any class already at its size cap.
+    """
     classes, counts = np.unique(y, return_counts=True)
-    n = len(y)
-    raw = r * counts / n
-    alloc = np.maximum(1, np.floor(raw)).astype(int)
-    alloc = np.minimum(alloc, counts)
-    # distribute the remaining budget by largest fractional remainder
-    remainder = raw - np.floor(raw)
-    order = np.argsort(-remainder)
-    i = 0
-    while alloc.sum() < min(r, counts.sum()) and i < 10 * len(classes):
-        c = order[i % len(classes)]
-        if alloc[c] < counts[c]:
+    raw = r * counts / len(y)
+    alloc = np.clip(np.floor(raw).astype(int), 1, counts)
+
+    leftover = min(r, counts.sum()) - alloc.sum()
+    # Classes that can still take a row, largest fractional remainder first.
+    order = [c for c in np.argsort(-(raw - np.floor(raw))) if alloc[c] < counts[c]]
+    while leftover > 0 and order:
+        for c in list(order):
+            if leftover == 0:
+                break
             alloc[c] += 1
-        i += 1
+            leftover -= 1
+            if alloc[c] == counts[c]:
+                order.remove(c)
     return dict(zip(classes.tolist(), alloc.tolist()))
 
 

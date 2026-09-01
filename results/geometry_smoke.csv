@@ -1,6 +1,0 @@
-d_nn_mean,spread_ratio,dataset,selector,r,seed
-1.0609489968817736,1.0753146446453128,diabetes,kmeans_centroid,16,0
-0.0,1.1195290331472794,diabetes,kmeans_medoid,16,0
-1.0062544269538223,0.4520103155130166,diabetes,gnn_prompts_v2,16,0
-1.1766066088368372,0.6769322481147613,diabetes,gnn_residual,16,0
-1.113624691230775,1.0706312879838924,diabetes,learned_prompts,16,0
